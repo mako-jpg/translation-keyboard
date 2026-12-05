@@ -5,8 +5,8 @@
   "compatibility_date": "2025-09-01",
   "ai": { "binding": "AI" },
   "vars": {
-    // 解説に使うWorkers AIのモデル。精度が気になったらここを差し替える
-    "MODEL": "@cf/google/gemma-3-12b-it"
+    // 解説に使うWorkers AIのモデル（カンマ区切りで上から順に試す）
+    "MODEL": "@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8"
   },
   // APP_TOKEN（合言葉）はダッシュボードの「Variables and Secrets」でSecretとして設定する
   "observability": { "enabled": true }

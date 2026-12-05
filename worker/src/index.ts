@@ -16,7 +16,9 @@ export interface Env {
 
 type Politeness = "haeyo" | "hamnida" | "banmal";
 
-const DEFAULT_MODEL = "@cf/google/gemma-3-12b-it";
+// 上から順に試す（Gemma 4 → Llama 3.3 70B → Qwen3）
+const DEFAULT_MODELS =
+  "@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8";
 const MAX_INPUT_CHARS = 500;
 const MAX_WORDS = 30;
 
@@ -70,35 +72,63 @@ export default {
     const politeness: Politeness =
       body.politeness === "hamnida" || body.politeness === "banmal" ? body.politeness : "haeyo";
 
-    const model = env.MODEL || DEFAULT_MODEL;
+    // MODEL はカンマ区切りで複数書ける。先頭から試して、使えないモデルなら次へ
+    const models = (env.MODEL || DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
+    const messages = buildMessages(text, politeness);
 
-    try {
-      // モデル名は設定で差し替えられるようにしているので、型は緩めて呼ぶ
-      const out = (await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(model, {
-        messages: buildMessages(text, politeness),
-        max_tokens: 1200,
-        temperature: 0.2,
-      })) as { response?: unknown };
-
-      const raw =
-        typeof out?.response === "string" ? out.response : JSON.stringify(out?.response ?? "");
-      const parsed = extractJson(raw);
-      if (!parsed) return json({ error: "parse_failed" }, 502);
-
-      return json(normalize(parsed));
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      // 無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
-      if (/4006|free allocation|neurons/i.test(message)) {
-        return json({ error: "quota" }, 429);
+    for (const model of models) {
+      try {
+        const out = await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(
+          model,
+          buildInput(model, messages),
+        );
+        const parsed = extractJson(extractText(out));
+        if (!parsed) {
+          console.warn("parse_failed", model);
+          continue;
+        }
+        const result = normalize(parsed);
+        if (!result.korean) {
+          console.warn("empty_korean", model);
+          continue;
+        }
+        return json(result);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        // 無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
+        if (/4006|free allocation|neurons/i.test(message)) {
+          return json({ error: "quota" }, 429);
+        }
+        console.error("AI error", model, message);
       }
-      console.error("AI error", message);
-      return json({ error: "ai_failed" }, 502);
     }
+    return json({ error: "ai_failed" }, 502);
   },
 } satisfies ExportedHandler<Env>;
 
-function buildMessages(text: string, politeness: Politeness) {
+type ChatMessage = { role: string; content: string };
+
+/** モデルごとの入力。考える（reasoning）モードがあるモデルは切って、返事を速く・安くする */
+function buildInput(model: string, messages: ChatMessage[]) {
+  const input: Record<string, unknown> = { messages, max_tokens: 1500, temperature: 0.2 };
+  if (/gemma-4|qwen3/i.test(model)) {
+    input.chat_template_kwargs = { enable_thinking: false };
+  }
+  return input;
+}
+
+/** モデルの返事からテキストを取り出す（従来の response 形式と OpenAI 形式の両方に対応） */
+function extractText(out: unknown): string {
+  const o = (out ?? {}) as Record<string, any>;
+  let text: unknown = o.response;
+  if (text == null && Array.isArray(o.choices)) text = o.choices[0]?.message?.content ?? o.choices[0]?.text;
+  if (text == null && o.result) text = o.result.response;
+  if (typeof text !== "string") text = text == null ? "" : JSON.stringify(text);
+  // 考えた過程（<think>…</think>）が混ざっていたら取り除く
+  return (text as string).replace(/<think>[\s\S]*?<\/think>/gi, "");
+}
+
+function buildMessages(text: string, politeness: Politeness): ChatMessage[] {
   const system = [
     "あなたは日本人に韓国語を教える先生です。",
     `ユーザーの日本語を自然な韓国語に翻訳してください。文体は必ず ${POLITENESS_RULE[politeness]} にします。`,
