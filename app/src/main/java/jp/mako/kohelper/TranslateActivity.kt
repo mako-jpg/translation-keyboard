@@ -153,20 +153,29 @@ class TranslateActivity : AppCompatActivity() {
         aiKorean = null
         clearExplanation()
         render()
-        setStatus("${politeness.label}で単語解説を作成中…", busy = true)
+        setStatus("${politeness.label}でAI翻訳中…", busy = true)
 
         aiJob = lifecycleScope.launch {
-            when (val result = ExplainClient.explain(this@TranslateActivity, source, politeness)) {
-                is ExplainResult.Ok -> {
-                    aiKorean = result.explanation.korean
-                    showExplanation(result.explanation)
+            // ① 訳文だけ先に（速い）
+            val korean = when (val t = ExplainClient.translate(this@TranslateActivity, source, politeness)) {
+                is TranslateResult.Ok -> t.korean
+                is TranslateResult.Error -> {
                     render()
+                    setStatus(t.message, busy = false)
+                    return@launch
+                }
+            }
+            aiKorean = korean
+            render()
+            setStatus("単語解説を作成中…", busy = true)
+
+            // ② その訳を単語に分けて解説
+            when (val result = ExplainClient.explain(this@TranslateActivity, source, politeness, korean)) {
+                is ExplainResult.Ok -> {
+                    showExplanation(result.explanation)
                     setStatus("", busy = false)
                 }
-                is ExplainResult.Error -> {
-                    render()
-                    setStatus(result.message, busy = false)
-                }
+                is ExplainResult.Error -> setStatus(result.message, busy = false)
             }
         }
     }

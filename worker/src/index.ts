@@ -1,10 +1,13 @@
 /**
  * 韓国語ヘルパー 単語解説API（Cloudflare Workers AI 無料枠で動作）
  *
- * POST /explain
- *   Header: Authorization: Bearer <APP_TOKEN>
+ * POST /translate  … 訳文だけを速く返す
  *   Body:   { "text": "日本語の文", "politeness": "haeyo" | "hamnida" | "banmal" }
+ *   200:    { korean }
+ * POST /explain    … 単語解説
+ *   Body:   { "text": "日本語の文", "politeness": ..., "korean": "（任意）この訳を解説する" }
  *   200:    { korean, grammar, words: [{ ko, reading, meaning, pos, base, note }] }
+ *   どちらも Header: Authorization: Bearer <APP_TOKEN>
  *   429:    { error: "quota" }  … 1日の無料枠（10,000 Neurons）を使い切った
  *
  * GET /app/latest  … アプリの最新バージョン（GitHubの「latest」リリース）
@@ -60,7 +63,8 @@ export default {
     }
 
     const isApp = request.method === "GET" && (url.pathname === "/app/latest" || url.pathname === "/app/apk");
-    if (!isApp && (request.method !== "POST" || url.pathname !== "/explain")) {
+    const isAi = request.method === "POST" && (url.pathname === "/explain" || url.pathname === "/translate");
+    if (!isApp && !isAi) {
       return json({ error: "not_found" }, 404);
     }
 
@@ -72,7 +76,7 @@ export default {
     if (url.pathname === "/app/latest") return appLatest(env);
     if (url.pathname === "/app/apk") return appApk(env);
 
-    let body: { text?: unknown; politeness?: unknown };
+    let body: { text?: unknown; politeness?: unknown; korean?: unknown };
     try {
       body = await request.json();
     } catch {
@@ -85,45 +89,37 @@ export default {
     const politeness: Politeness =
       body.politeness === "hamnida" || body.politeness === "banmal" ? body.politeness : "haeyo";
 
-    // MODEL はカンマ区切りで複数書ける。先頭から試して、使えないモデルなら次へ
-    const models = (env.MODEL || DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
-    const messages = buildMessages(text, politeness);
-
-    for (const model of models) {
-      try {
-        const out = await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(
-          model,
-          buildInput(model, messages),
-        );
-        const parsed = extractJson(extractText(out));
-        if (!parsed) {
-          console.warn("parse_failed", model);
-          continue;
-        }
-        const result = normalize(parsed);
-        if (!result.korean) {
-          console.warn("empty_korean", model);
-          continue;
-        }
-        return json(result);
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        // 無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
-        if (/4006|free allocation|neurons/i.test(message)) {
-          return json({ error: "quota" }, 429);
-        }
-        console.error("AI error", model, message);
-      }
+    if (url.pathname === "/translate") {
+      return runModels(env, translateMessages(text, politeness), 300, (raw) => {
+        const korean = cleanTranslation(raw);
+        return korean ? { korean } : null;
+      });
     }
-    return json({ error: "ai_failed" }, 502);
+
+    // /explain：訳が渡されたら、その訳を分解するだけ（速い）。なければ訳から作る
+    const given = String(body.korean ?? "").trim().slice(0, MAX_INPUT_CHARS);
+    if (given) {
+      return runModels(env, breakdownMessages(text, given), 1000, (raw) => {
+        const parsed = extractJson(raw);
+        if (!parsed) return null;
+        const r = normalize({ ...(parsed as object), korean: given });
+        return r.words.length ? r : null;
+      });
+    }
+    return runModels(env, buildMessages(text, politeness), 1200, (raw) => {
+      const parsed = extractJson(raw);
+      if (!parsed) return null;
+      const r = normalize(parsed);
+      return r.korean ? r : null;
+    });
   },
 } satisfies ExportedHandler<Env>;
 
 type ChatMessage = { role: string; content: string };
 
 /** モデルごとの入力。考える（reasoning）モードがあるモデルは切って、返事を速く・安くする */
-function buildInput(model: string, messages: ChatMessage[]) {
-  const input: Record<string, unknown> = { messages, max_tokens: 1500, temperature: 0.2 };
+function buildInput(model: string, messages: ChatMessage[], maxTokens = 1200) {
+  const input: Record<string, unknown> = { messages, max_tokens: maxTokens, temperature: 0.2 };
   if (/gemma-4|qwen3/i.test(model)) {
     input.chat_template_kwargs = { enable_thinking: false };
   }
@@ -139,6 +135,77 @@ function extractText(out: unknown): string {
   if (typeof text !== "string") text = text == null ? "" : JSON.stringify(text);
   // 考えた過程（<think>…</think>）が混ざっていたら取り除く
   return (text as string).replace(/<think>[\s\S]*?<\/think>/gi, "");
+}
+
+/**
+ * MODEL に書いたモデルを先頭から試す。返事を pick に通して、使える結果ならそれを返す。
+ * 使えないモデル・読めない返事なら次のモデルへ。
+ */
+async function runModels(
+  env: Env,
+  messages: ChatMessage[],
+  maxTokens: number,
+  pick: (raw: string) => unknown | null,
+): Promise<Response> {
+  const models = (env.MODEL || DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
+  for (const model of models) {
+    try {
+      const out = await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(
+        model,
+        buildInput(model, messages, maxTokens),
+      );
+      const result = pick(extractText(out));
+      if (result) return json(result);
+      console.warn("unusable_output", model);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      // 無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
+      if (/4006|free allocation|neurons/i.test(message)) {
+        return json({ error: "quota" }, 429);
+      }
+      console.error("AI error", model, message);
+    }
+  }
+  return json({ error: "ai_failed" }, 502);
+}
+
+/** 訳文だけを作る（短い出力なので速い） */
+function translateMessages(text: string, politeness: Politeness): ChatMessage[] {
+  const system = [
+    "あなたはプロの日韓翻訳者です。",
+    `ユーザーの日本語を、韓国人が実際に使う自然な韓国語に翻訳してください。文体は必ず ${POLITENESS_RULE[politeness]} にします。`,
+    "関西弁や話し言葉も、意味とニュアンスを汲んで自然に訳してください。",
+    "出力は翻訳した韓国語の文だけ。説明・引用符・ローマ字・日本語は付けないでください。",
+  ].join("\n");
+  return [
+    { role: "system", content: system },
+    { role: "user", content: text },
+  ];
+}
+
+/** 訳文の余計な部分（引用符・前置き）を落とす */
+function cleanTranslation(raw: string): string {
+  let t = raw.trim();
+  t = t.replace(/^```[a-z]*\s*|```$/gi, "").trim();
+  t = t.replace(/^(韓国語|번역|Korean)\s*[:：]\s*/i, "");
+  t = t.replace(/^["「『“]+|["」』”]+$/g, "").trim();
+  // ハングルが入っていなければ失敗扱い
+  return /[\uAC00-\uD7A3]/.test(t) ? t : "";
+}
+
+/** 渡された韓国語訳を単語に分けて解説する（訳を作り直さないぶん速い） */
+function breakdownMessages(text: string, korean: string): ChatMessage[] {
+  const system = [
+    "あなたは日本人に韓国語を教える先生です。",
+    "日本語の元の文と、その韓国語訳が渡されます。韓国語訳を単語（助詞・語尾も意味のある単位で）に分けて、日本語で短く解説してください。",
+    "出力は次の形のJSONだけ。説明文やコードブロックは付けないでください。",
+    '{"grammar": "文のポイント（日本語で1文）", "words": [{"ko": "文中の形", "reading": "カタカナの読み", "meaning": "日本語の意味", "pos": "品詞", "base": "原形（同じなら空文字）", "note": "短いメモ（なければ空文字）"}]}',
+    "words は韓国語訳の出現順に並べてください。",
+  ].join("\n");
+  return [
+    { role: "system", content: system },
+    { role: "user", content: `日本語：${text}\n韓国語訳：${korean}` },
+  ];
 }
 
 function buildMessages(text: string, politeness: Politeness): ChatMessage[] {

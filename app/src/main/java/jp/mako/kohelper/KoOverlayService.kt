@@ -1,6 +1,7 @@
 package jp.mako.kohelper
 
 import android.accessibilityservice.AccessibilityService
+import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -19,8 +20,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButtonToggleGroup
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,11 +35,12 @@ import kotlinx.coroutines.launch
 /**
  * キーボードの上に翻訳バーを出すユーザー補助サービス。
  *
- * - いつものキーボード（Samsungキーボードなど）で日本語を打つと、入力欄の文字を読み取って
- *   ML Kit（オフライン・無料）で韓国語にし、キーボードのすぐ上に表示する
- * - 「解説▼」を押すと、Workers AI で丁寧さ指定の訳文・単語解説を出す（押したときだけ通信）
- * - 「置換」で入力欄の文を韓国語に置き換える
- * - パスワード欄と、このアプリ自身の画面は読み取らない
+ * 流れ（手が止まるたび）：
+ *  1. ML Kit（オフライン）の訳を薄い色で仮表示 … すぐ出るけど精度は低め
+ *  2. AI（Workers AI）の訳文を取って、濃い色で置き換え … これがメイン
+ *  3. そのまま裏で単語解説も先に作っておく … 「解説▼」を押したらすぐ見られる
+ *
+ * パスワード欄と、このアプリ自身の画面は読み取らない。
  */
 class KoOverlayService : AccessibilityService() {
 
@@ -58,20 +62,28 @@ class KoOverlayService : AccessibilityService() {
     private lateinit var panelWords: LinearLayout
     private lateinit var panelStatus: TextView
     private lateinit var politenessGroup: MaterialButtonToggleGroup
+    private var strongColor: ColorStateList? = null
+    private var weakColor = 0
 
     private var targetNode: AccessibilityNodeInfo? = null
     private var currentText = ""
     private var dismissedText: String? = null
     private var mlKorean: String? = null
     private var aiKorean: String? = null
+    private var aiError: String? = null
     private var expanded = false
+
     private var imeTop = -1
-    /** 入力欄の上端（画面座標）。わからないときは -1 */
-    private var fieldTop = -1
+    /** 入力欄の位置（画面座標）。わからないときは空 */
+    private val fieldRect = Rect()
 
     private var mlJob: Job? = null
     private var aiJob: Job? = null
     private var backJob: Job? = null
+
+    /** 先読みした解説（文と丁寧さが同じなら使い回す） */
+    private var explainKey: String? = null
+    private var explainResult: CompletableDeferred<ExplainResult>? = null
 
     private val japanese = Regex("[\\u3040-\\u30ff\\u3400-\\u9fff]")
 
@@ -114,16 +126,18 @@ class KoOverlayService : AccessibilityService() {
         }
         val text = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         targetNode = node
-        val r = Rect()
-        node.getBoundsInScreen(r)
-        fieldTop = if (r.height() > 0) r.top else -1
+        node.getBoundsInScreen(fieldRect)
         onTextChanged(text.trim())
     }
 
     private fun onTextChanged(text: String) {
-        if (text == currentText && root?.visibility == View.VISIBLE) return
+        if (text == currentText && root?.visibility == View.VISIBLE) {
+            applyPosition()
+            return
+        }
         currentText = text
         aiKorean = null
+        aiError = null
         aiJob?.cancel()
 
         if (text.isEmpty() || !japanese.containsMatchIn(text)) {
@@ -136,12 +150,12 @@ class KoOverlayService : AccessibilityService() {
         refreshKeyboardPosition()
         if (imeTop < 0) return
         showOverlay()
-        if (mlKorean == null) barKorean.text = "…"
+        render()
 
-        // 打つたびに訳すと重いので、手が止まって少ししてから訳す
+        // ① オフライン訳（仮表示）
         mlJob?.cancel()
         mlJob = scope.launch {
-            delay(350)
+            delay(250)
             try {
                 val ko = Translators.toKorean(text)
                 if (text == currentText) {
@@ -151,21 +165,54 @@ class KoOverlayService : AccessibilityService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                barKorean.text = "（翻訳データを準備中…アプリを開いてダウンロードしてね）"
+                // オフライン訳がなくてもAI訳で表示できる
             }
         }
 
-        // 解説を開いているときは、手が止まったら解説も更新する
-        if (expanded) {
-            panelStatus.text = "入力が止まったら解説を更新します…"
-            aiJob = scope.launch {
-                delay(1500)
-                requestAi()
+        // ② AI訳 → ③ 解説の先読み。手が止まってから始める
+        aiJob = scope.launch {
+            delay(600)
+            fetchAi(text)
+        }
+    }
+
+    /** AI訳を取り、そのまま解説も先読みする */
+    private suspend fun fetchAi(text: String) {
+        val politeness = Prefs.politeness(this)
+        when (val t = ExplainClient.translate(this, text, politeness)) {
+            is TranslateResult.Ok -> {
+                if (text != currentText) return
+                aiKorean = t.korean
+                aiError = null
+                render()
+                prefetchExplanation(text, politeness, t.korean)
+            }
+            is TranslateResult.Error -> {
+                if (text != currentText) return
+                aiError = t.message
+                render()
             }
         }
     }
 
-    // ───────────── キーボードの位置 ─────────────
+    private fun keyOf(text: String, p: Politeness) = "${p.key}|$text"
+
+    /** 解説を裏で作っておく。もう作っている／作ったものがあれば何もしない */
+    private fun prefetchExplanation(text: String, politeness: Politeness, korean: String) {
+        val key = keyOf(text, politeness)
+        if (explainKey == key && explainResult != null) return
+        val deferred = CompletableDeferred<ExplainResult>()
+        explainKey = key
+        explainResult = deferred
+        scope.launch {
+            val r = ExplainClient.explain(this@KoOverlayService, text, politeness, korean)
+            deferred.complete(r)
+            if (expanded && explainKey == key) showExplanation(r)
+        }
+        if (expanded) panelStatus.text = "単語解説を作成中…"
+    }
+
+    // ───────────── キーボードと入力欄の位置 ─────────────
 
     private fun refreshKeyboardPosition() {
         val ime = try {
@@ -203,26 +250,36 @@ class KoOverlayService : AccessibilityService() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     /**
-     * バーの位置を決める（画面の上からの絶対位置）。
-     * - 入力欄の上にスペースがあれば、入力欄のすぐ上
-     * - なければ、キーボードのすぐ上
+     * バーの位置と幅を決める（画面座標）。
+     * - 幅：入力欄と同じ左右の端にそろえる（狭すぎる欄なら画面幅）
+     * - 高さ：入力欄の上にスペースがあれば入力欄のすぐ上、なければキーボードのすぐ上
      * - ⇅ で「画面の上」モードにしているときは、ステータスバーの下
      */
     private fun applyPosition() {
         val view = root ?: return
         val p = params ?: return
         val minTop = statusBarHeight()
-        val barH = if (view.height > 0) view.height else dp(60)
+        val barH = if (view.height > 0) view.height else dp(64)
+
         p.gravity = Gravity.TOP or Gravity.START
+        if (fieldRect.width() >= dp(160)) {
+            p.x = fieldRect.left
+            p.width = fieldRect.width()
+        } else {
+            p.x = 0
+            p.width = WindowManager.LayoutParams.MATCH_PARENT
+        }
+
+        val fieldTop = fieldRect.top
         p.y = if (Prefs.overlayAtTop(this)) {
             minTop
         } else {
-            val anchor = if (fieldTop > 0 && (imeTop < 0 || fieldTop < imeTop) && fieldTop - barH >= minTop) {
+            val anchor = if (fieldRect.height() > 0 && (imeTop < 0 || fieldTop < imeTop) && fieldTop - barH >= minTop) {
                 fieldTop
             } else {
                 imeTop
             }
-            (anchor - barH).coerceAtLeast(minTop)
+            (anchor - barH - dp(2)).coerceAtLeast(minTop)
         }
         try {
             wm.updateViewLayout(view, p)
@@ -250,6 +307,8 @@ class KoOverlayService : AccessibilityService() {
         panelWords = view.findViewById(R.id.panelWords)
         panelStatus = view.findViewById(R.id.panelStatus)
         politenessGroup = view.findViewById(R.id.politenessGroup)
+        strongColor = barKorean.textColors
+        weakColor = ContextCompat.getColor(this, R.color.muted)
 
         btnExplain.setOnClickListener { toggleExpanded() }
         btnReplace.setOnClickListener { replaceText() }
@@ -279,11 +338,14 @@ class KoOverlayService : AccessibilityService() {
             }
             if (p != Prefs.politeness(this)) {
                 Prefs.savePoliteness(this, p)
+                // 丁寧さを変えたら訳し直す（解説も作り直し）
                 aiKorean = null
-                if (expanded) {
-                    aiJob?.cancel()
-                    aiJob = scope.launch { requestAi() }
-                }
+                clearPanel()
+                if (expanded) panelStatus.text = "${p.label}で訳し直し中…"
+                render()
+                aiJob?.cancel()
+                val text = currentText
+                aiJob = scope.launch { fetchAi(text) }
             }
         }
 
@@ -322,6 +384,7 @@ class KoOverlayService : AccessibilityService() {
         if (expanded) setExpanded(false)
         mlKorean = null
         aiKorean = null
+        aiError = null
     }
 
     private fun removeOverlay() {
@@ -338,10 +401,26 @@ class KoOverlayService : AccessibilityService() {
 
     private fun toggleExpanded() {
         setExpanded(!expanded)
-        if (expanded) {
-            aiJob?.cancel()
-            aiJob = scope.launch { requestAi() }
+        if (!expanded) return
+        val text = currentText
+        val politeness = Prefs.politeness(this)
+        val key = keyOf(text, politeness)
+        val pending = explainResult
+        when {
+            // 先読み済み or 作成中 → それを待つだけ
+            explainKey == key && pending != null -> {
+                if (!pending.isCompleted) panelStatus.text = "単語解説を作成中…（もうすぐ）"
+                scope.launch {
+                    val r = pending.await()
+                    if (expanded && explainKey == key) showExplanation(r)
+                }
+            }
+            // AI訳はあるのに解説がまだ → 今から作る
+            aiKorean != null -> prefetchExplanation(text, politeness, aiKorean!!)
+            // AI訳もまだ → 訳が来たら自動で先読みされる
+            else -> panelStatus.text = aiError ?: "訳を作成中…"
         }
+        render()
     }
 
     private fun setExpanded(open: Boolean) {
@@ -359,6 +438,7 @@ class KoOverlayService : AccessibilityService() {
     }
 
     private fun clearPanel() {
+        if (root == null) return
         panelGrammar.visibility = View.GONE
         panelCompare.visibility = View.GONE
         panelWords.removeAllViews()
@@ -366,22 +446,58 @@ class KoOverlayService : AccessibilityService() {
         panelBack.text = "…"
     }
 
+    private fun showExplanation(r: ExplainResult) {
+        if (root == null) return
+        when (r) {
+            is ExplainResult.Ok -> {
+                WordViews.fill(panelWords, r.explanation.words, currentText, r.explanation.korean)
+                val g = r.explanation.grammar
+                panelGrammar.text = "💡 $g"
+                panelGrammar.visibility = if (g.isBlank()) View.GONE else View.VISIBLE
+                panelStatus.text = "※AI翻訳は目安です。☆で単語を保存できます"
+            }
+            is ExplainResult.Error -> panelStatus.text = r.message
+        }
+    }
+
     /** バーと（開いていれば）解説パネルを今の状態で描き直す */
     private fun render() {
         if (root == null) return
-        val ko = aiKorean ?: mlKorean
-        barKorean.text = ko ?: "…"
-        if (ko != null && HangulKana.hasHangul(ko)) {
-            barReading.text = HangulKana.toKatakana(ko)
-            barReading.visibility = View.VISIBLE
-        } else {
-            barReading.visibility = View.GONE
+        val ai = aiKorean
+        val ml = mlKorean
+        when {
+            ai != null -> {
+                barKorean.text = ai
+                strongColor?.let { barKorean.setTextColor(it) }
+            }
+            ml != null -> {
+                // AI訳が来るまでの仮表示（薄い色）
+                barKorean.text = ml
+                barKorean.setTextColor(weakColor)
+            }
+            else -> {
+                barKorean.text = "…"
+                barKorean.setTextColor(weakColor)
+            }
+        }
+        val ko = ai ?: ml
+        when {
+            ai != null && HangulKana.hasHangul(ai) -> {
+                barReading.text = HangulKana.toKatakana(ai)
+                barReading.visibility = View.VISIBLE
+            }
+            aiError != null -> {
+                barReading.text = aiError
+                barReading.visibility = View.VISIBLE
+            }
+            else -> {
+                barReading.text = "AIで訳しています…"
+                barReading.visibility = View.VISIBLE
+            }
         }
         btnReplace.isEnabled = ko != null && targetNode != null
         if (!expanded) return
 
-        val ml = mlKorean
-        val ai = aiKorean
         val showCompare = ai != null && ml != null && normalize(ml) != normalize(ai)
         panelCompare.visibility = if (showCompare) View.VISIBLE else View.GONE
         if (showCompare) panelMlkit.text = ml
@@ -396,34 +512,6 @@ class KoOverlayService : AccessibilityService() {
                 } catch (e: Exception) {
                     "（訳し戻しできませんでした）"
                 }
-            }
-        }
-    }
-
-    // ───────────── AIの解説 ─────────────
-
-    private suspend fun requestAi() {
-        val text = currentText
-        if (text.isEmpty() || root == null) return
-        val politeness = Prefs.politeness(this)
-        panelStatus.text = "${politeness.label}で単語解説を作成中…"
-        panelWords.removeAllViews()
-        panelGrammar.visibility = View.GONE
-
-        when (val result = ExplainClient.explain(this, text, politeness)) {
-            is ExplainResult.Ok -> {
-                if (text != currentText) return
-                aiKorean = result.explanation.korean
-                WordViews.fill(panelWords, result.explanation.words, text, result.explanation.korean)
-                val g = result.explanation.grammar
-                panelGrammar.text = "💡 $g"
-                panelGrammar.visibility = if (g.isBlank()) View.GONE else View.VISIBLE
-                panelStatus.text = "※AI翻訳は目安です"
-                render()
-            }
-            is ExplainResult.Error -> {
-                panelStatus.text = result.message
-                render()
             }
         }
     }
