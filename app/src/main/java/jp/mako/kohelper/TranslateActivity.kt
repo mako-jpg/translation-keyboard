@@ -35,6 +35,7 @@ class TranslateActivity : AppCompatActivity() {
     private lateinit var sourceText: TextView
     private lateinit var koreanLabel: TextView
     private lateinit var koreanText: TextView
+    private lateinit var readingText: TextView
     private lateinit var backText: TextView
     private lateinit var compareBox: View
     private lateinit var mlkitText: TextView
@@ -64,6 +65,7 @@ class TranslateActivity : AppCompatActivity() {
         sourceText = findViewById(R.id.sourceText)
         koreanLabel = findViewById(R.id.koreanLabel)
         koreanText = findViewById(R.id.koreanText)
+        readingText = findViewById(R.id.readingText)
         backText = findViewById(R.id.backText)
         compareBox = findViewById(R.id.compareBox)
         mlkitText = findViewById(R.id.mlkitText)
@@ -179,6 +181,12 @@ class TranslateActivity : AppCompatActivity() {
             else -> "韓国語"
         }
         koreanText.text = ko ?: "…"
+        if (ko != null && HangulKana.hasHangul(ko)) {
+            readingText.text = "読み：${HangulKana.toKatakana(ko)}"
+            readingText.visibility = View.VISIBLE
+        } else {
+            readingText.visibility = View.GONE
+        }
         btnReplace.isEnabled = ko != null
 
         // AIの訳とML Kitの訳が違うときだけ、比較用に並べる

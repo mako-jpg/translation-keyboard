@@ -47,6 +47,7 @@ class KoOverlayService : AccessibilityService() {
     private var params: WindowManager.LayoutParams? = null
 
     private lateinit var barKorean: TextView
+    private lateinit var barReading: TextView
     private lateinit var btnExplain: Button
     private lateinit var btnReplace: Button
     private lateinit var panelScroll: ScrollView
@@ -65,6 +66,8 @@ class KoOverlayService : AccessibilityService() {
     private var aiKorean: String? = null
     private var expanded = false
     private var imeTop = -1
+    /** 入力欄の上端（画面座標）。わからないときは -1 */
+    private var fieldTop = -1
 
     private var mlJob: Job? = null
     private var aiJob: Job? = null
@@ -111,6 +114,9 @@ class KoOverlayService : AccessibilityService() {
         }
         val text = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         targetNode = node
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        fieldTop = if (r.height() > 0) r.top else -1
         onTextChanged(text.trim())
     }
 
@@ -194,15 +200,29 @@ class KoOverlayService : AccessibilityService() {
         return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * バーの位置を決める（画面の上からの絶対位置）。
+     * - 入力欄の上にスペースがあれば、入力欄のすぐ上
+     * - なければ、キーボードのすぐ上
+     * - ⇅ で「画面の上」モードにしているときは、ステータスバーの下
+     */
     private fun applyPosition() {
         val view = root ?: return
         val p = params ?: return
-        if (Prefs.overlayAtTop(this)) {
-            p.gravity = Gravity.TOP
-            p.y = statusBarHeight()
+        val minTop = statusBarHeight()
+        val barH = if (view.height > 0) view.height else dp(60)
+        p.gravity = Gravity.TOP or Gravity.START
+        p.y = if (Prefs.overlayAtTop(this)) {
+            minTop
         } else {
-            p.gravity = Gravity.BOTTOM
-            p.y = (screenHeight() - imeTop).coerceAtLeast(0)
+            val anchor = if (fieldTop > 0 && (imeTop < 0 || fieldTop < imeTop) && fieldTop - barH >= minTop) {
+                fieldTop
+            } else {
+                imeTop
+            }
+            (anchor - barH).coerceAtLeast(minTop)
         }
         try {
             wm.updateViewLayout(view, p)
@@ -219,6 +239,7 @@ class KoOverlayService : AccessibilityService() {
         val view = LayoutInflater.from(ctx).inflate(R.layout.overlay_bar, null)
 
         barKorean = view.findViewById(R.id.barKorean)
+        barReading = view.findViewById(R.id.barReading)
         btnExplain = view.findViewById(R.id.btnExplain)
         btnReplace = view.findViewById(R.id.btnReplace)
         panelScroll = view.findViewById(R.id.panelScroll)
@@ -271,10 +292,15 @@ class KoOverlayService : AccessibilityService() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             // フォーカスを取らない：文字入力はそのまま元のアプリとキーボードに届く
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         )
-        lp.gravity = Gravity.BOTTOM
+        lp.gravity = Gravity.TOP or Gravity.START
+        view.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) applyPosition()
+        }
         try {
             wm.addView(view, lp)
             root = view
@@ -345,6 +371,12 @@ class KoOverlayService : AccessibilityService() {
         if (root == null) return
         val ko = aiKorean ?: mlKorean
         barKorean.text = ko ?: "…"
+        if (ko != null && HangulKana.hasHangul(ko)) {
+            barReading.text = HangulKana.toKatakana(ko)
+            barReading.visibility = View.VISIBLE
+        } else {
+            barReading.visibility = View.GONE
+        }
         btnReplace.isEnabled = ko != null && targetNode != null
         if (!expanded) return
 

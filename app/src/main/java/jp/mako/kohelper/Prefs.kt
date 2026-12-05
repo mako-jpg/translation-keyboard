@@ -9,7 +9,7 @@ object Prefs {
     private const val KEY_TOKEN = "token"
     private const val KEY_POLITENESS = "politeness"
     private const val KEY_OVERLAY = "overlay_enabled"
-    private const val KEY_OVERLAY_TOP = "overlay_at_top"
+    private const val KEY_OVERLAY_TOP = "overlay_at_top_v2"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 

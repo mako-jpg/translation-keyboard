@@ -76,6 +76,15 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/readingText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/muted"
+                android:textIsSelectable="true"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <TextView
                 style="@style/Label"
                 android:layout_marginTop="12dp"
                 android:text="訳し戻し（意味がずれていないかチェック）" />
