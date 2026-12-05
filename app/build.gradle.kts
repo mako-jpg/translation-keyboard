@@ -16,6 +16,11 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+
+        // Galaxy（arm64）向けだけにして、APKを軽くする（約69MB→約23MB）
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     // 個人用に手元で入れるアプリなので、固定のデバッグ鍵で署名する
