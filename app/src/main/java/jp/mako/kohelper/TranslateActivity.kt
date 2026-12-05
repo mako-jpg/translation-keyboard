@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -228,27 +227,9 @@ class TranslateActivity : AppCompatActivity() {
             grammarText.visibility = View.VISIBLE
         }
         if (ex.words.isNotEmpty()) {
+            wordsLabel.text = "単語の解説（☆で保存）"
             wordsLabel.visibility = View.VISIBLE
-            val inflater = LayoutInflater.from(this)
-            ex.words.forEach { w ->
-                val v = inflater.inflate(R.layout.item_word, wordsContainer, false)
-                v.findViewById<TextView>(R.id.wordKo).text = w.ko
-                v.findViewById<TextView>(R.id.wordReading).text = w.reading
-                v.findViewById<TextView>(R.id.wordMeaning).text = w.meaning
-                val meta = listOfNotNull(
-                    w.pos.takeIf { it.isNotBlank() },
-                    w.base.takeIf { it.isNotBlank() && it != w.ko }?.let { "原形 $it" },
-                ).joinToString("・")
-                v.findViewById<TextView>(R.id.wordMeta).apply {
-                    text = meta
-                    visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
-                }
-                v.findViewById<TextView>(R.id.wordNote).apply {
-                    text = w.note
-                    visibility = if (w.note.isBlank()) View.GONE else View.VISIBLE
-                }
-                wordsContainer.addView(v)
-            }
+            WordViews.fill(wordsContainer, ex.words, source, ex.korean)
         }
     }
 

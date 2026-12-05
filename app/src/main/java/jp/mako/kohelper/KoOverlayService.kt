@@ -414,7 +414,7 @@ class KoOverlayService : AccessibilityService() {
             is ExplainResult.Ok -> {
                 if (text != currentText) return
                 aiKorean = result.explanation.korean
-                WordViews.fill(panelWords, result.explanation.words)
+                WordViews.fill(panelWords, result.explanation.words, text, result.explanation.korean)
                 val g = result.explanation.grammar
                 panelGrammar.text = "💡 $g"
                 panelGrammar.visibility = if (g.isBlank()) View.GONE else View.VISIBLE

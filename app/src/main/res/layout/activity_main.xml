@@ -17,6 +17,13 @@
             android:text="使い方は2通り\n\n■ キーボードの上に出す（おすすめ）\nいつものキーボードで日本語を打つだけで、キーボードのすぐ上に韓国語訳が出る。「解説▼」で単語の解説、「置換」で入力欄を韓国語に置き換え。\n\n■ 選んで訳す\n日本語を長押しで選択 → メニューの「韓国語に訳す」"
             android:textSize="14sp" />
 
+        <Button
+            android:id="@+id/btnFavorites"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="⭐ 保存した単語" />
+
         <!-- アップデート -->
         <LinearLayout
             android:id="@+id/updateBox"

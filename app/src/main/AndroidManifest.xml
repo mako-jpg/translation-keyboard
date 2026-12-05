@@ -21,6 +21,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FavoritesActivity"
+            android:exported="false"
+            android:label="保存した単語" />
+
         <!-- 文字を選択したときのメニューに「韓国語に訳す」を出す -->
         <activity
             android:name=".TranslateActivity"

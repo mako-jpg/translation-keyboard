@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
         updateStatus = findViewById(R.id.updateStatus)
         updateProgress = findViewById(R.id.updateProgress)
         btnUpdate = findViewById(R.id.btnUpdate)
+        findViewById<Button>(R.id.btnFavorites).setOnClickListener {
+            startActivity(Intent(this, FavoritesActivity::class.java))
+        }
         btnUpdate.setOnClickListener {
             val info = pendingUpdate
             if (info == null) checkUpdate() else downloadAndInstall(info)
@@ -107,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         refreshModelStatus()
         refreshOverlayStatus()
         showHistory()
+        findViewById<Button>(R.id.btnFavorites).text = "⭐ 保存した単語（${Favorites.count(this)}語）"
         if (!updating) checkUpdate()
     }
 
