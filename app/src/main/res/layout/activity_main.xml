@@ -17,6 +17,40 @@
             android:text="使い方は2通り\n\n■ キーボードの上に出す（おすすめ）\nいつものキーボードで日本語を打つだけで、キーボードのすぐ上に韓国語訳が出る。「解説▼」で単語の解説、「置換」で入力欄を韓国語に置き換え。\n\n■ 選んで訳す\n日本語を長押しで選択 → メニューの「韓国語に訳す」"
             android:textSize="14sp" />
 
+        <!-- アップデート -->
+        <LinearLayout
+            android:id="@+id/updateBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:id="@+id/updateStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="アップデートを確認中…"
+                android:textSize="14sp" />
+
+            <ProgressBar
+                android:id="@+id/updateProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:max="100"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnUpdate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="更新を確認" />
+        </LinearLayout>
+
         <!-- キーボードの上に翻訳バー -->
         <TextView
             style="@style/Label"

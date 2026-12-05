@@ -5,8 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -23,6 +25,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDownload: Button
     private lateinit var historyText: TextView
     private lateinit var overlayStatus: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var updateProgress: ProgressBar
+    private lateinit var btnUpdate: Button
+    private var pendingUpdate: UpdateInfo? = null
+    private var updating = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +39,13 @@ class MainActivity : AppCompatActivity() {
         btnDownload = findViewById(R.id.btnDownload)
         historyText = findViewById(R.id.historyText)
         overlayStatus = findViewById(R.id.overlayStatus)
+        updateStatus = findViewById(R.id.updateStatus)
+        updateProgress = findViewById(R.id.updateProgress)
+        btnUpdate = findViewById(R.id.btnUpdate)
+        btnUpdate.setOnClickListener {
+            val info = pendingUpdate
+            if (info == null) checkUpdate() else downloadAndInstall(info)
+        }
 
         val switchOverlay = findViewById<SwitchMaterial>(R.id.switchOverlay)
         switchOverlay.isChecked = Prefs.overlayEnabled(this)
@@ -93,6 +107,66 @@ class MainActivity : AppCompatActivity() {
         refreshModelStatus()
         refreshOverlayStatus()
         showHistory()
+        if (!updating) checkUpdate()
+    }
+
+    // ───────────── アップデート ─────────────
+
+    private fun checkUpdate() {
+        updateStatus.text = "アップデートを確認中…（今のバージョン ${Updater.currentVersionCode(this)}）"
+        btnUpdate.isEnabled = false
+        lifecycleScope.launch {
+            when (val r = Updater.check(this@MainActivity)) {
+                is CheckResult.Available -> {
+                    pendingUpdate = r.info
+                    val mb = r.info.size / 1024 / 1024
+                    updateStatus.text = "🆕 新しい版があります（${r.info.title}・${mb}MB）"
+                    btnUpdate.text = "ダウンロードしてインストール"
+                }
+                CheckResult.UpToDate -> {
+                    pendingUpdate = null
+                    updateStatus.text = "✅ 最新版です（バージョン ${Updater.currentVersionCode(this@MainActivity)}）"
+                    btnUpdate.text = "更新を確認"
+                }
+                is CheckResult.Error -> {
+                    pendingUpdate = null
+                    updateStatus.text = r.message
+                    btnUpdate.text = "更新を確認"
+                }
+            }
+            btnUpdate.isEnabled = true
+        }
+    }
+
+    private fun downloadAndInstall(info: UpdateInfo) {
+        if (!Updater.canInstall(this)) {
+            Toast.makeText(this, "「このアプリからのインストールを許可」をオンにして戻ってきてね", Toast.LENGTH_LONG).show()
+            Updater.openInstallPermissionSettings(this)
+            return
+        }
+        updating = true
+        btnUpdate.isEnabled = false
+        updateProgress.progress = 0
+        updateProgress.visibility = View.VISIBLE
+        updateStatus.text = "ダウンロード中…"
+        lifecycleScope.launch {
+            try {
+                val apk = Updater.download(this@MainActivity, info.size) { pct ->
+                    updateProgress.progress = pct
+                    updateStatus.text = "ダウンロード中… $pct%"
+                }
+                updateStatus.text = "インストール画面で「更新」を押してね"
+                Updater.install(this@MainActivity, apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateStatus.text = "ダウンロードに失敗しました。もう一度試してね。"
+            } finally {
+                updating = false
+                updateProgress.visibility = View.GONE
+                btnUpdate.isEnabled = true
+            }
+        }
     }
 
     /** ユーザー補助（翻訳バー）がオンになっているか */

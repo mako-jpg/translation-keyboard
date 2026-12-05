@@ -6,12 +6,20 @@
  *   Body:   { "text": "日本語の文", "politeness": "haeyo" | "hamnida" | "banmal" }
  *   200:    { korean, grammar, words: [{ ko, reading, meaning, pos, base, note }] }
  *   429:    { error: "quota" }  … 1日の無料枠（10,000 Neurons）を使い切った
+ *
+ * GET /app/latest  … アプリの最新バージョン（GitHubの「latest」リリース）
+ *   200: { versionCode, title, size, publishedAt }
+ * GET /app/apk     … 最新APKをそのまま返す
+ *   どちらも Authorization: Bearer <APP_TOKEN> が必要。
+ *   非公開リポジトリを読むため、Secret「GITHUB_TOKEN」（読み取り専用）を使う。
  */
 
 export interface Env {
   AI: Ai;
   APP_TOKEN: string;
   MODEL?: string;
+  GITHUB_TOKEN?: string;
+  GITHUB_REPO?: string;
 }
 
 type Politeness = "haeyo" | "hamnida" | "banmal";
@@ -50,14 +58,19 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return json({ ok: true, service: "ko-helper-api" });
     }
-    if (request.method !== "POST" || url.pathname !== "/explain") {
+
+    const isApp = request.method === "GET" && (url.pathname === "/app/latest" || url.pathname === "/app/apk");
+    if (!isApp && (request.method !== "POST" || url.pathname !== "/explain")) {
       return json({ error: "not_found" }, 404);
     }
 
-    // 合言葉チェック（他人に無料枠を使われないように）
+    // 合言葉チェック（他人に無料枠やAPKを使われないように）
     if (!env.APP_TOKEN || request.headers.get("Authorization") !== `Bearer ${env.APP_TOKEN}`) {
       return json({ error: "unauthorized" }, 401);
     }
+
+    if (url.pathname === "/app/latest") return appLatest(env);
+    if (url.pathname === "/app/apk") return appApk(env);
 
     let body: { text?: unknown; politeness?: unknown };
     try {
@@ -187,6 +200,81 @@ function normalize(input: unknown): Explanation {
       };
     }).filter((w) => w.ko),
   };
+}
+
+// ───────────── アプリの更新配信 ─────────────
+
+const APK_NAME = "ko-helper.apk";
+
+interface Release {
+  name?: string;
+  published_at?: string;
+  assets?: { id: number; name: string; size: number }[];
+}
+
+function githubHeaders(env: Env, accept = "application/vnd.github+json"): Record<string, string> {
+  return {
+    Accept: accept,
+    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    "User-Agent": "ko-helper-api",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+}
+
+async function fetchLatestRelease(env: Env): Promise<Release | Response> {
+  if (!env.GITHUB_TOKEN) return json({ error: "no_github_token" }, 503);
+  const repo = env.GITHUB_REPO || "mako-jpg/translation-keyboard";
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/latest`, {
+    headers: githubHeaders(env),
+  });
+  if (res.status === 401 || res.status === 403) return json({ error: "github_auth" }, 502);
+  if (res.status === 404) return json({ error: "no_release" }, 404);
+  if (!res.ok) return json({ error: "github_failed", status: res.status }, 502);
+  return (await res.json()) as Release;
+}
+
+async function appLatest(env: Env): Promise<Response> {
+  const rel = await fetchLatestRelease(env);
+  if (rel instanceof Response) return rel;
+  const asset = rel.assets?.find((a) => a.name === APK_NAME);
+  // リリース名は「最新版 (#12)」の形。#のあとの数字がアプリの versionCode
+  const m = /#(\d+)/.exec(rel.name ?? "");
+  if (!asset || !m) return json({ error: "no_apk" }, 404);
+  return json({
+    versionCode: Number(m[1]),
+    title: rel.name,
+    size: asset.size,
+    publishedAt: rel.published_at,
+  });
+}
+
+async function appApk(env: Env): Promise<Response> {
+  const rel = await fetchLatestRelease(env);
+  if (rel instanceof Response) return rel;
+  const asset = rel.assets?.find((a) => a.name === APK_NAME);
+  if (!asset) return json({ error: "no_apk" }, 404);
+  const repo = env.GITHUB_REPO || "mako-jpg/translation-keyboard";
+
+  // GitHubはファイル本体の場所へリダイレクトする。トークンを渡さないように、リダイレクト先は自分で取りに行く
+  const first = await fetch(`https://api.github.com/repos/${repo}/releases/assets/${asset.id}`, {
+    headers: githubHeaders(env, "application/octet-stream"),
+    redirect: "manual",
+  });
+  let file: Response = first;
+  const location = first.headers.get("Location");
+  if (first.status >= 300 && first.status < 400 && location) {
+    file = await fetch(location);
+  }
+  if (!file.ok || !file.body) return json({ error: "download_failed", status: file.status }, 502);
+
+  return new Response(file.body, {
+    headers: {
+      "Content-Type": "application/vnd.android.package-archive",
+      "Content-Length": String(asset.size),
+      "Content-Disposition": `attachment; filename="${APK_NAME}"`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 function json(data: unknown, status = 200): Response {
