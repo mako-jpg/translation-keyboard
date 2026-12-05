@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">韓国語ヘルパー</string>
     <string name="process_text_label">韓国語に訳す</string>
+    <string name="overlay_service_label">韓国語ヘルパー（キーボードの上に翻訳）</string>
+    <string name="overlay_service_description">入力欄に日本語を打つと、キーボードのすぐ上に韓国語訳を表示します。翻訳のために、いま入力している欄の文字だけを読み取ります。パスワード欄は読み取りません。訳はスマホの中で作り、「解説」を押したときだけ文があなたのCloudflare Workerに送られます。</string>
 </resources>

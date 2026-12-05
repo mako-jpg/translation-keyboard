@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- キーボードの上に出る翻訳バー -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="6dp"
+    android:layout_marginEnd="6dp"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/bg_overlay"
+    android:elevation="6dp"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingEnd="4dp">
+
+    <!-- 1行目：訳文とボタン -->
+    <LinearLayout
+        android:id="@+id/barRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/barKorean"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="…"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExplain"
+            style="@style/OverlayButton"
+            android:text="解説▼" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReplace"
+            style="@style/OverlayButton"
+            android:text="置換" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMove"
+            style="@style/OverlayButton"
+            android:text="⇅" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnClose"
+            style="@style/OverlayButton"
+            android:text="✕" />
+    </LinearLayout>
+
+    <!-- 「解説」を押すと開く部分 -->
+    <ScrollView
+        android:id="@+id/panelScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingEnd="8dp"
+            android:paddingBottom="10dp">
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/politenessGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHaeyo"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="해요体" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnHamnida"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="합니다体" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBanmal"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="반말" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <TextView
+                style="@style/Label"
+                android:layout_marginTop="8dp"
+                android:text="訳し戻し（意味がずれていないかチェック）" />
+
+            <TextView
+                android:id="@+id/panelBack"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="…"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/panelCompare"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/Label"
+                    android:text="ML Kitの訳（比較用・違うところは要チェック）" />
+
+                <TextView
+                    android:id="@+id/panelMlkit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/panelGrammar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_card"
+                android:padding="10dp"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/panelWords"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/panelStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

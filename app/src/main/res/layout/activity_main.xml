@@ -14,8 +14,48 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
             android:padding="14dp"
-            android:text="使い方\n① どのアプリでも、日本語を打って長押しで選択\n② メニューの「韓国語に訳す」をタップ（見当たらなければ「︙」の中）\n③ 「置き換え」で入力欄の文が韓国語に変わる"
+            android:text="使い方は2通り\n\n■ キーボードの上に出す（おすすめ）\nいつものキーボードで日本語を打つだけで、キーボードのすぐ上に韓国語訳が出る。「解説▼」で単語の解説、「置換」で入力欄を韓国語に置き換え。\n\n■ 選んで訳す\n日本語を長押しで選択 → メニューの「韓国語に訳す」"
             android:textSize="14sp" />
+
+        <!-- キーボードの上に翻訳バー -->
+        <TextView
+            style="@style/Label"
+            android:layout_marginTop="20dp"
+            android:text="⓪ キーボードの上に訳を出す" />
+
+        <TextView
+            android:id="@+id/overlayStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="確認中…"
+            android:textSize="14sp" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="翻訳バーを表示する" />
+
+        <Button
+            android:id="@+id/btnOverlaySettings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ユーザー補助の設定を開く" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="設定の「インストール済みアプリ」→「韓国語ヘルパー（キーボードの上に翻訳）」をオンにしてね。\n\nグレーで押せないときは、下のボタンでアプリ情報を開いて、右上の「︙」→「制限付き設定を許可」を押してから、もう一度オンにしてね。"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnAppInfo"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="アプリ情報を開く" />
 
         <!-- オフライン翻訳 -->
         <TextView

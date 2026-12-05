@@ -33,5 +33,19 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- 入力中の日本語を読み取って、キーボードの上に韓国語訳を出す -->
+        <service
+            android:name=".KoOverlayService"
+            android:exported="true"
+            android:label="@string/overlay_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ko_overlay_service" />
+        </service>
     </application>
 </manifest>

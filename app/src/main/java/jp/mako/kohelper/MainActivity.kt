@@ -1,7 +1,10 @@
 package jp.mako.kohelper
 
+import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -9,6 +12,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.switchmaterial.SwitchMaterial
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -18,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modelStatus: TextView
     private lateinit var btnDownload: Button
     private lateinit var historyText: TextView
+    private lateinit var overlayStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +31,20 @@ class MainActivity : AppCompatActivity() {
         modelStatus = findViewById(R.id.modelStatus)
         btnDownload = findViewById(R.id.btnDownload)
         historyText = findViewById(R.id.historyText)
+        overlayStatus = findViewById(R.id.overlayStatus)
+
+        val switchOverlay = findViewById<SwitchMaterial>(R.id.switchOverlay)
+        switchOverlay.isChecked = Prefs.overlayEnabled(this)
+        switchOverlay.setOnCheckedChangeListener { _, on -> Prefs.setOverlayEnabled(this, on) }
+
+        findViewById<Button>(R.id.btnOverlaySettings).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        findViewById<Button>(R.id.btnAppInfo).setOnClickListener {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            )
+        }
 
         val editUrl = findViewById<EditText>(R.id.editUrl)
         val editToken = findViewById<EditText>(R.id.editToken)
@@ -72,7 +91,19 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshModelStatus()
+        refreshOverlayStatus()
         showHistory()
+    }
+
+    /** ユーザー補助（翻訳バー）がオンになっているか */
+    private fun refreshOverlayStatus() {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')
+            ?.mapNotNull { ComponentName.unflattenFromString(it) }
+            ?.any { it.packageName == packageName && it.className == KoOverlayService::class.java.name }
+            ?: false
+        overlayStatus.text = if (enabled) "✅ オンになっています。どのアプリでも日本語を打つと、キーボードの上に訳が出ます。"
+        else "まだオフです。下のボタンから設定でオンにしてね。"
     }
 
     private fun refreshModelStatus() {

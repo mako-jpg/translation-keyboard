@@ -8,6 +8,8 @@ object Prefs {
     private const val KEY_URL = "worker_url"
     private const val KEY_TOKEN = "token"
     private const val KEY_POLITENESS = "politeness"
+    private const val KEY_OVERLAY = "overlay_enabled"
+    private const val KEY_OVERLAY_TOP = "overlay_at_top"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -22,6 +24,18 @@ object Prefs {
 
     fun savePoliteness(ctx: Context, p: Politeness) {
         sp(ctx).edit().putString(KEY_POLITENESS, p.key).apply()
+    }
+
+    /** キーボードの上に翻訳バーを出すかどうか */
+    fun overlayEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_OVERLAY, true)
+    fun setOverlayEnabled(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean(KEY_OVERLAY, on).apply()
+    }
+
+    /** 翻訳バーを画面の上に出すか（false ならキーボードのすぐ上） */
+    fun overlayAtTop(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_OVERLAY_TOP, false)
+    fun setOverlayAtTop(ctx: Context, top: Boolean) {
+        sp(ctx).edit().putBoolean(KEY_OVERLAY_TOP, top).apply()
     }
 }
 

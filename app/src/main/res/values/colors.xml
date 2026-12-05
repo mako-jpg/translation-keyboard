@@ -6,4 +6,5 @@
     <color name="icon_bg">#3D5AFE</color>
     <color name="muted">#808080</color>
     <color name="card_stroke">#33808080</color>
+    <color name="overlay_bg">#FFFFFF</color>
 </resources>
