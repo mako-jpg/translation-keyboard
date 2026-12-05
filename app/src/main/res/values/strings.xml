@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">韓国語ヘルパー</string>
+    <string name="process_text_label">韓国語に訳す</string>
+</resources>

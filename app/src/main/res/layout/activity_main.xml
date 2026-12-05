@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:text="使い方\n① どのアプリでも、日本語を打って長押しで選択\n② メニューの「韓国語に訳す」をタップ（見当たらなければ「︙」の中）\n③ 「置き換え」で入力欄の文が韓国語に変わる"
+            android:textSize="14sp" />
+
+        <!-- オフライン翻訳 -->
+        <TextView
+            style="@style/Label"
+            android:layout_marginTop="20dp"
+            android:text="① オフライン翻訳データ（無料）" />
+
+        <TextView
+            android:id="@+id/modelStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="確認中…"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnDownload"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="翻訳データをダウンロード" />
+
+        <!-- 単語解説の接続先 -->
+        <TextView
+            style="@style/Label"
+            android:layout_marginTop="20dp"
+            android:text="② 単語解説の接続先（Cloudflare Worker）" />
+
+        <EditText
+            android:id="@+id/editUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="https://ko-helper-api.○○.workers.dev"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:singleLine="true" />
+
+        <EditText
+            android:id="@+id/editToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="合言葉（WorkerのAPP_TOKENと同じもの）"
+            android:importantForAutofill="no"
+            android:inputType="textPassword"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/btnSave"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="保存" />
+
+        <!-- お試し -->
+        <TextView
+            style="@style/Label"
+            android:layout_marginTop="20dp"
+            android:text="③ ためしに訳してみる" />
+
+        <EditText
+            android:id="@+id/editTry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="例：明日いっしょにご飯行かへん？"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine" />
+
+        <Button
+            android:id="@+id/btnTry"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="韓国語に訳す" />
+
+        <!-- 履歴 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Label"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="最近訳した文" />
+
+            <Button
+                android:id="@+id/btnClearHistory"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="消去" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/historyText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textIsSelectable="true"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>

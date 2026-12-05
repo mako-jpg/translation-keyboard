@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "worker/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ko-helper-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      # スマホからすぐダウンロードできるように、「latest」リリースに最新APKを置く
+      - name: Publish to latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ko-helper.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ko-helper.apk \
+            --target "${{ github.sha }}" \
+            --title "最新版 (#${{ github.run_number }})" \
+            --notes "スマホでこのページを開いて ko-helper.apk をダウンロード → インストール。前のバージョンの上からそのまま入れられます。"
