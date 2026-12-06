@@ -35,7 +35,7 @@
 
             <TextView
                 style="@style/Label"
-                android:text="今日のAI無料枠" />
+                android:text="今日のAI翻訳の無料枠" />
 
             <ProgressBar
                 android:id="@+id/usageBar"

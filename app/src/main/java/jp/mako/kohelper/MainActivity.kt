@@ -129,17 +129,18 @@ class MainActivity : AppCompatActivity() {
                 bar.progress = 0
                 return@launch
             }
-            val used = u.used.toInt()
-            val left = (u.limit - used).coerceAtLeast(0)
+            // 1回（訳文＋単語解説）≒ 30ニューロンとして回数に直す
+            val perUse = 30.0
+            val totalTimes = (u.limit / perUse).toInt()
+            val leftTimes = ((u.limit - u.used) / perUse).toInt().coerceAtLeast(0)
+            val usedTimes = (totalTimes - leftTimes).coerceAtLeast(0)
             bar.progress = ((u.used / u.limit) * 1000).toInt().coerceIn(0, 1000)
-            // 解説つき1回 ≒ 30ニューロン（訳文 ≒ 5 ＋ 解説 ≒ 25）
-            val times = left / 30
-            text.text = if (left == 0) {
-                "⛔ 今日の上限に達しました（${u.resetAtJst}にリセット）"
+            text.text = if (leftTimes == 0) {
+                "⛔ 今日のAI翻訳は上限に達しました（${u.resetAtJst}にリセット）"
             } else {
-                "残り ${"%,d".format(left)}（あと約${times}回）／上限 ${"%,d".format(u.limit)}"
+                "今日のAI翻訳：あと約${leftTimes}回（${usedTimes}／約${totalTimes}回）"
             }
-            note.text = "単位はニューロン。上限は無料枠（${"%,d".format(u.freeLimit)}）より手前にしてあるから、超えて課金されることはないよ。${u.resetAtJst}にリセット。"
+            note.text = "1回＝訳文＋単語解説。上限に達したら${u.resetAtJst}まではオフライン翻訳だけになって、課金はされないよ。"
         }
     }
 
