@@ -10,6 +10,10 @@
  *   どちらも Header: Authorization: Bearer <APP_TOKEN>
  *   429:    { error: "quota" }  … 1日の無料枠（10,000 Neurons）を使い切った
  *
+ * GET /usage       … 今日のAI使用量 { used, limit, freeLimit, resetAt }（ニューロン）
+ *   1日の上限（DAILY_LIMIT、初期値 9,000）に達したら、AIの呼び出しを止めて 429 を返す。
+ *   無料枠（10,000）より手前で止めるので、有料プランにしても課金されない。
+ *
  * GET /app/latest  … アプリの最新バージョン（GitHubの「latest」リリース）
  *   200: { versionCode, title, size, publishedAt }
  * GET /app/apk     … 最新APKをそのまま返す
@@ -17,12 +21,72 @@
  *   非公開リポジトリを読むため、Secret「GITHUB_TOKEN」（読み取り専用）を使う。
  */
 
+import { DurableObject } from "cloudflare:workers";
+
 export interface Env {
   AI: Ai;
   APP_TOKEN: string;
   MODEL?: string;
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
+  DAILY_LIMIT?: string;
+  USAGE: DurableObjectNamespace<UsageCounter>;
+}
+
+// ───────────── 使用量カウンター ─────────────
+
+const FREE_NEURONS = 10_000;
+const DEFAULT_DAILY_LIMIT = 9_000;
+
+/** 今日（UTC基準。日本時間の朝9時に切り替わる）の使用ニューロンを数える */
+export class UsageCounter extends DurableObject {
+  async get(day: string): Promise<number> {
+    const s = await this.ctx.storage.get<{ day: string; used: number }>("state");
+    return s && s.day === day ? s.used : 0;
+  }
+
+  async add(day: string, neurons: number): Promise<number> {
+    const used = (await this.get(day)) + neurons;
+    await this.ctx.storage.put("state", { day, used });
+    return used;
+  }
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function nextReset(): string {
+  const d = new Date();
+  d.setUTCHours(24, 0, 0, 0);
+  return d.toISOString();
+}
+
+function dailyLimit(env: Env): number {
+  const n = Number(env.DAILY_LIMIT);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, FREE_NEURONS) : DEFAULT_DAILY_LIMIT;
+}
+
+function counter(env: Env) {
+  return env.USAGE.get(env.USAGE.idFromName("global"));
+}
+
+// モデルごとの単価（100万トークンあたりのニューロン）。わからないモデルは高めに見積もる
+const RATES: Record<string, [number, number]> = {
+  "@cf/google/gemma-4-26b-a4b-it": [9_091, 27_273],
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26_668, 204_805],
+  "@cf/qwen/qwen3-30b-a3b-fp8": [4_625, 30_475],
+};
+const FALLBACK_RATE: [number, number] = [26_668, 204_805];
+
+function estimateNeurons(model: string, out: unknown, messages: ChatMessage[], raw: string): number {
+  const u = ((out ?? {}) as Record<string, any>).usage ?? {};
+  // トークン数が返ってこないときは、文字数で多めに見積もる（日本語・韓国語は1文字≒1トークン強）
+  const inTok = Number(u.prompt_tokens ?? u.input_tokens) ||
+    messages.reduce((n, m) => n + m.content.length, 0) * 1.2;
+  const outTok = Number(u.completion_tokens ?? u.output_tokens) || raw.length * 1.5;
+  const [ri, ro] = RATES[model] ?? FALLBACK_RATE;
+  return (inTok * ri + outTok * ro) / 1_000_000;
 }
 
 type Politeness = "haeyo" | "hamnida" | "banmal";
@@ -64,7 +128,8 @@ export default {
 
     const isApp = request.method === "GET" && (url.pathname === "/app/latest" || url.pathname === "/app/apk");
     const isAi = request.method === "POST" && (url.pathname === "/explain" || url.pathname === "/translate");
-    if (!isApp && !isAi) {
+    const isUsage = request.method === "GET" && url.pathname === "/usage";
+    if (!isApp && !isAi && !isUsage) {
       return json({ error: "not_found" }, 404);
     }
 
@@ -73,6 +138,15 @@ export default {
       return json({ error: "unauthorized" }, 401);
     }
 
+    if (url.pathname === "/usage") {
+      const used = await counter(env).get(today());
+      return json({
+        used: Math.round(used * 10) / 10,
+        limit: dailyLimit(env),
+        freeLimit: FREE_NEURONS,
+        resetAt: nextReset(),
+      });
+    }
     if (url.pathname === "/app/latest") return appLatest(env);
     if (url.pathname === "/app/apk") return appApk(env);
 
@@ -147,6 +221,14 @@ async function runModels(
   maxTokens: number,
   pick: (raw: string) => unknown | null,
 ): Promise<Response> {
+  // 今日の上限に達していたら、AIを呼ばずに止める（課金されないように）
+  const day = today();
+  const stub = counter(env);
+  const limit = dailyLimit(env);
+  if ((await stub.get(day)) >= limit) {
+    return json({ error: "quota", limit, resetAt: nextReset() }, 429);
+  }
+
   const models = (env.MODEL || DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
   for (const model of models) {
     try {
@@ -154,14 +236,18 @@ async function runModels(
         model,
         buildInput(model, messages, maxTokens),
       );
-      const result = pick(extractText(out));
+      const raw = extractText(out);
+      // 使った分を記録（返事が使えなくても消費はしている）
+      await stub.add(day, estimateNeurons(model, out, messages, raw));
+      const result = pick(raw);
       if (result) return json(result);
       console.warn("unusable_output", model);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      // 無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
+      // Cloudflare側の無料枠切れ（例: "4006: you have used up your daily free allocation of 10,000 neurons"）
       if (/4006|free allocation|neurons/i.test(message)) {
-        return json({ error: "quota" }, 429);
+        await stub.add(day, limit); // 今日はもう呼ばない
+        return json({ error: "quota", limit, resetAt: nextReset() }, 429);
       }
       console.error("AI error", model, message);
     }

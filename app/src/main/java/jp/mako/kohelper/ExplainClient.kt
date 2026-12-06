@@ -95,7 +95,7 @@ object ExplainClient {
                 when (code) {
                     200 -> Raw.Ok(response)
                     401 -> Raw.Error("合言葉が違います。アプリの設定を確認してください。")
-                    429 -> Raw.Error("今日の無料枠を使い切りました（毎朝9時にリセット）。今日はオフライン翻訳だけ表示しています。")
+                    429 -> Raw.Error("今日のAI上限に達しました（朝9時にリセット）。それまではオフライン翻訳だけ表示します。")
                     else -> Raw.Error("AIの返事がありませんでした（エラー $code）。少し時間をおいて試してください。")
                 }
             } catch (e: IOException) {

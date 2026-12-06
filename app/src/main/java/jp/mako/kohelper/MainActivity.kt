@@ -109,9 +109,38 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshModelStatus()
         refreshOverlayStatus()
+        refreshUsage()
         showHistory()
         findViewById<Button>(R.id.btnFavorites).text = "⭐ 保存した単語（${Favorites.count(this)}語）"
         if (!updating) checkUpdate()
+    }
+
+    // ───────────── 今日のAI無料枠 ─────────────
+
+    private fun refreshUsage() {
+        val bar = findViewById<ProgressBar>(R.id.usageBar)
+        val text = findViewById<TextView>(R.id.usageText)
+        val note = findViewById<TextView>(R.id.usageNote)
+        lifecycleScope.launch {
+            val u = UsageClient.fetch(this@MainActivity)
+            if (u == null) {
+                text.text = "取得できませんでした（WorkerのURL・合言葉を確認してね）"
+                note.text = ""
+                bar.progress = 0
+                return@launch
+            }
+            val used = u.used.toInt()
+            val left = (u.limit - used).coerceAtLeast(0)
+            bar.progress = ((u.used / u.limit) * 1000).toInt().coerceIn(0, 1000)
+            // 解説つき1回 ≒ 30ニューロン（訳文 ≒ 5 ＋ 解説 ≒ 25）
+            val times = left / 30
+            text.text = if (left == 0) {
+                "⛔ 今日の上限に達しました（${u.resetAtJst}にリセット）"
+            } else {
+                "残り ${"%,d".format(left)}（あと約${times}回）／上限 ${"%,d".format(u.limit)}"
+            }
+            note.text = "単位はニューロン。上限は無料枠（${"%,d".format(u.freeLimit)}）より手前にしてあるから、超えて課金されることはないよ。${u.resetAtJst}にリセット。"
+        }
     }
 
     // ───────────── アップデート ─────────────

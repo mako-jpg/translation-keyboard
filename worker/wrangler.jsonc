@@ -8,8 +8,15 @@
     // 解説に使うWorkers AIのモデル（カンマ区切りで上から順に試す）
     "MODEL": "@cf/google/gemma-4-26b-a4b-it,@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/qwen/qwen3-30b-a3b-fp8",
     // アプリ更新の配信元（GITHUB_TOKEN はダッシュボードでSecretとして設定）
-    "GITHUB_REPO": "mako-jpg/translation-keyboard"
+    "GITHUB_REPO": "mako-jpg/translation-keyboard",
+    // 1日のAI使用量の上限（ニューロン）。無料枠10,000より手前で止める
+    "DAILY_LIMIT": "9000"
   },
+  // 今日の使用量を数えるカウンター（無料プランで使えるSQLite版のDurable Object）
+  "durable_objects": {
+    "bindings": [{ "name": "USAGE", "class_name": "UsageCounter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UsageCounter"] }],
   // APP_TOKEN（合言葉）はダッシュボードの「Variables and Secrets」でSecretとして設定する
   "observability": { "enabled": true }
 }

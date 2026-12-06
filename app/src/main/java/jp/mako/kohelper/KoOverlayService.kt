@@ -126,8 +126,28 @@ class KoOverlayService : AccessibilityService() {
         }
         val text = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         targetNode = node
-        node.getBoundsInScreen(fieldRect)
+        updateFieldRect(node)
         onTextChanged(text.trim())
+    }
+
+    /**
+     * バーの幅の基準にする「入力欄の枠」を決める。
+     * 文字が入る部分だけでなく、😊ボタンなどを含む枠（すぐ外側の親）が同じくらいの高さなら、そちらに合わせる。
+     */
+    private fun updateFieldRect(node: AccessibilityNodeInfo) {
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        fieldRect.set(r)
+        val parent = try {
+            node.parent
+        } catch (e: Exception) {
+            null
+        } ?: return
+        val pr = Rect()
+        parent.getBoundsInScreen(pr)
+        if (pr.contains(r) && pr.width() > r.width() && pr.height() <= r.height() + dp(40)) {
+            fieldRect.set(pr)
+        }
     }
 
     private fun onTextChanged(text: String) {
