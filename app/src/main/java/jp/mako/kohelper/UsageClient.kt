@@ -15,6 +15,12 @@ data class Usage(val used: Double, val limit: Int, val freeLimit: Int, val reset
 
 object UsageClient {
 
+    /** 1回（訳文＋単語解説）≒ 30ニューロンとして回数に直す */
+    private const val PER_USE = 30.0
+
+    fun leftTimes(u: Usage): Int = ((u.limit - u.used) / PER_USE).toInt().coerceAtLeast(0)
+    fun totalTimes(u: Usage): Int = (u.limit / PER_USE).toInt()
+
     /** 失敗したら null */
     suspend fun fetch(ctx: Context): Usage? = withContext(Dispatchers.IO) {
         val base = Prefs.workerUrl(ctx).trimEnd('/')

@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ほめログと同じ配色：青緑のヘッダー、薄いグレーの地、白いカード -->
 <resources>
-    <color name="brand">#3D5AFE</color>
-    <color name="brand_dark">#0031CA</color>
-    <color name="accent">#FF4081</color>
-    <color name="icon_bg">#3D5AFE</color>
-    <color name="muted">#808080</color>
-    <color name="card_stroke">#33808080</color>
+    <color name="brand">#16A4BC</color>
+    <color name="brand_dark">#1290A6</color>
+    <color name="brand_light">#E8F6F9</color>
+    <color name="accent">#16A4BC</color>
+    <color name="icon_bg">#16A4BC</color>
+    <color name="canvas">#F2F4F5</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#2B3033</color>
+    <color name="muted">#8A9196</color>
+    <color name="line">#ECEEF0</color>
+    <color name="warn">#D9534F</color>
+    <color name="card_stroke">#ECEEF0</color>
     <color name="overlay_bg">#FFFFFF</color>
 </resources>

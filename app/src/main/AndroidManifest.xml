@@ -22,6 +22,10 @@
         </activity>
 
         <activity
+            android:name=".PageActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".FavoritesActivity"
             android:exported="false"
             android:label="保存した単語" />

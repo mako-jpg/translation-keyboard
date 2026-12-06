@@ -44,6 +44,18 @@ import kotlinx.coroutines.launch
  */
 class KoOverlayService : AccessibilityService() {
 
+    companion object {
+        /** 端末の設定で、このユーザー補助がオンになっているか */
+        fun isEnabled(ctx: android.content.Context): Boolean =
+            android.provider.Settings.Secure.getString(
+                ctx.contentResolver,
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            )?.split(':')
+                ?.mapNotNull { android.content.ComponentName.unflattenFromString(it) }
+                ?.any { it.packageName == ctx.packageName && it.className == KoOverlayService::class.java.name }
+                ?: false
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var wm: WindowManager
 
