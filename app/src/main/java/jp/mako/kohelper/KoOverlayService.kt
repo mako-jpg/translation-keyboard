@@ -83,6 +83,8 @@ class KoOverlayService : AccessibilityService() {
     private var mlKorean: String? = null
     private var aiKorean: String? = null
     private var aiError: String? = null
+    /** ひとつ前のAI訳。訳し直している間はこれを薄い色で出しておく（精度の低いオフライン訳より正確なので） */
+    private var lastAiKorean: String? = null
     private var expanded = false
 
     private var imeTop = -1
@@ -96,6 +98,9 @@ class KoOverlayService : AccessibilityService() {
     /** 先読みした解説（文と丁寧さが同じなら使い回す） */
     private var explainKey: String? = null
     private var explainResult: CompletableDeferred<ExplainResult>? = null
+
+    /** これより長い文では、オフライン訳を仮表示しない */
+    private val SHORT_TEXT = 20
 
     private val japanese = Regex("[\\u3040-\\u30ff\\u3400-\\u9fff]")
 
@@ -215,6 +220,7 @@ class KoOverlayService : AccessibilityService() {
             is TranslateResult.Ok -> {
                 if (text != currentText) return
                 aiKorean = t.korean
+                lastAiKorean = t.korean
                 aiError = null
                 render()
                 prefetchExplanation(text, politeness, t.korean)
@@ -417,6 +423,7 @@ class KoOverlayService : AccessibilityService() {
         mlKorean = null
         aiKorean = null
         aiError = null
+        lastAiKorean = null
     }
 
     private fun removeOverlay() {
@@ -497,14 +504,21 @@ class KoOverlayService : AccessibilityService() {
         if (root == null) return
         val ai = aiKorean
         val ml = mlKorean
+        val last = lastAiKorean
+        // オフライン訳は短い文のときだけ仮に出す（長い文だと崩れやすい）。AIが使えないときは長くても出す
+        val showMl = ml != null && (aiError != null || (last == null && currentText.length <= SHORT_TEXT))
         when {
             ai != null -> {
                 barKorean.text = ai
                 strongColor?.let { barKorean.setTextColor(it) }
             }
-            ml != null -> {
-                // AI訳が来るまでの仮表示（薄い色）
+            showMl -> {
                 barKorean.text = ml
+                barKorean.setTextColor(weakColor)
+            }
+            last != null -> {
+                // 訳し直している間は、ひとつ前のAI訳を薄い色で
+                barKorean.text = last
                 barKorean.setTextColor(weakColor)
             }
             else -> {
@@ -512,7 +526,8 @@ class KoOverlayService : AccessibilityService() {
                 barKorean.setTextColor(weakColor)
             }
         }
-        val ko = ai ?: ml
+        // 置き換えに使うのは、今の文のAI訳か、AIが使えないときのオフライン訳だけ
+        val ko = ai ?: if (aiError != null) ml else null
         when {
             ai != null && HangulKana.hasHangul(ai) -> {
                 barReading.text = HangulKana.toKatakana(ai)
@@ -552,7 +567,10 @@ class KoOverlayService : AccessibilityService() {
 
     private fun replaceText() {
         val node = targetNode ?: return
-        val ko = aiKorean ?: mlKorean ?: return
+        val ko = aiKorean ?: (if (aiError != null) mlKorean else null) ?: run {
+            Toast.makeText(this, "AIが訳し終わるまで少し待ってね", Toast.LENGTH_SHORT).show()
+            return
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, ko)
         }

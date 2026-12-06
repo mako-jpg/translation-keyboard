@@ -164,7 +164,7 @@ export default {
       body.politeness === "hamnida" || body.politeness === "banmal" ? body.politeness : "haeyo";
 
     if (url.pathname === "/translate") {
-      return runModels(env, translateMessages(text, politeness), 300, (raw) => {
+      return runModels(env, translateMessages(text, politeness), 1024, (raw) => {
         const korean = cleanTranslation(raw);
         return korean ? { korean } : null;
       });
@@ -173,14 +173,14 @@ export default {
     // /explain：訳が渡されたら、その訳を分解するだけ（速い）。なければ訳から作る
     const given = String(body.korean ?? "").trim().slice(0, MAX_INPUT_CHARS);
     if (given) {
-      return runModels(env, breakdownMessages(text, given), 1000, (raw) => {
+      return runModels(env, breakdownMessages(text, given), 2400, (raw) => {
         const parsed = extractJson(raw);
         if (!parsed) return null;
         const r = normalize({ ...(parsed as object), korean: given });
         return r.words.length ? r : null;
       });
     }
-    return runModels(env, buildMessages(text, politeness), 1200, (raw) => {
+    return runModels(env, buildMessages(text, politeness), 2800, (raw) => {
       const parsed = extractJson(raw);
       if (!parsed) return null;
       const r = normalize(parsed);
