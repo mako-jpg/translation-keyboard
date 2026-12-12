@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ほめログと同じ配色：青緑のヘッダー、薄いグレーの地、白いカード -->
+<!-- 킹보드風の配色：白いヘッダー、薄いグレーの地、白いカード、濃いグレーの文字。メインの操作は黒、学習は緑、直したところは赤 -->
 <resources>
-    <color name="brand">#16A4BC</color>
-    <color name="brand_dark">#1290A6</color>
-    <color name="brand_light">#E8F6F9</color>
-    <color name="accent">#16A4BC</color>
-    <color name="icon_bg">#16A4BC</color>
-    <color name="canvas">#F2F4F5</color>
+    <color name="brand">#20C26B</color>
+    <color name="brand_dark">#13A458</color>
+    <color name="brand_light">#E9F8F0</color>
+    <color name="primary">#1F2329</color>
+    <color name="accent">#20C26B</color>
+    <color name="icon_bg">#1F2329</color>
+    <color name="canvas">#F2F3F5</color>
     <color name="card">#FFFFFF</color>
-    <color name="ink">#2B3033</color>
-    <color name="muted">#8A9196</color>
-    <color name="line">#ECEEF0</color>
-    <color name="warn">#D9534F</color>
-    <color name="card_stroke">#ECEEF0</color>
+    <color name="ink">#1F2329</color>
+    <color name="ink2">#4E5560</color>
+    <color name="muted">#8B9097</color>
+    <color name="line">#E7E8EB</color>
+    <color name="warn">#F04452</color>
+    <color name="card_stroke">#E7E8EB</color>
     <color name="overlay_bg">#FFFFFF</color>
 </resources>

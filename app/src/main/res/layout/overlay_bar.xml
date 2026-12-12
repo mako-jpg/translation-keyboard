@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   キーボードの上に出る翻訳バー（参考：킹보드）
-  1行目：結果（タップで入力欄に入れる）＋ 小さなアイコン 🔊 🔖 💬 📖 ✕
-  💬：言い方を選ぶチップの行 / 📖：元の文 → ↓ → 結果 と、単語の解説
+  1段目：結果（タップでも入力欄に入る）＋ ✕
+  2段目：置き換え ／ 読む ／ 保存 ／ 言い方 ／ 解説
+  言い方：チップの行 ／ 解説：元の文 → ↓ → 結果 と、単語の解説
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -53,35 +54,63 @@
         </LinearLayout>
 
         <ImageButton
-            android:id="@+id/btnSpeak"
-            style="@style/OverlayIcon"
-            android:contentDescription="読み上げ"
-            android:src="@drawable/ic_speaker" />
-
-        <ImageButton
-            android:id="@+id/btnSave"
-            style="@style/OverlayIcon"
-            android:contentDescription="文を保存"
-            android:src="@drawable/ic_bookmark" />
-
-        <ImageButton
-            android:id="@+id/btnTone"
-            style="@style/OverlayIcon"
-            android:contentDescription="言い方"
-            android:src="@drawable/ic_tone" />
-
-        <ImageButton
-            android:id="@+id/btnExplain"
-            style="@style/OverlayIcon"
-            android:contentDescription="解説"
-            android:src="@drawable/ic_explain" />
-
-        <ImageButton
             android:id="@+id/btnClose"
             style="@style/OverlayIcon"
-            android:contentDescription="閉じる"
+            android:contentDescription="閉じる（長押しでこのアプリでは出さない）"
             android:src="@drawable/ic_close" />
     </LinearLayout>
+
+    <!-- 2段目：文字つきのボタン（置き換えがいちばん左） -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="10dp">
+
+            <TextView
+                android:id="@+id/btnInsert"
+                style="@style/BarChip"
+                android:background="@drawable/bg_primary"
+                android:drawableStart="@drawable/ic_insert"
+                android:paddingStart="12dp"
+                android:paddingEnd="14dp"
+                android:text="置き換え"
+                android:textColor="@android:color/white"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnSpeak"
+                style="@style/BarChip"
+                android:drawableStart="@drawable/ic_speaker_s"
+                android:text="読む" />
+
+            <TextView
+                android:id="@+id/btnSave"
+                style="@style/BarChip"
+                android:drawableStart="@drawable/ic_bookmark_s"
+                android:text="保存" />
+
+            <TextView
+                android:id="@+id/btnTone"
+                style="@style/BarChip"
+                android:drawableStart="@drawable/ic_tone_s"
+                android:text="言い方" />
+
+            <TextView
+                android:id="@+id/btnExplain"
+                style="@style/BarChip"
+                android:drawableStart="@drawable/ic_explain_s"
+                android:text="解説" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <!-- 💬 言い方のチップ -->
     <HorizontalScrollView

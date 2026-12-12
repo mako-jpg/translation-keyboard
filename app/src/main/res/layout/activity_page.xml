@@ -11,9 +11,16 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="@color/brand"
+        android:background="@color/card"
+        android:elevation="0dp"
         app:titleCentered="true"
-        app:titleTextColor="@android:color/white" />
+        app:titleTextAppearance="@style/ToolbarTitle"
+        app:titleTextColor="@color/ink" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/line" />
 
     <ScrollView
         android:layout_width="match_parent"

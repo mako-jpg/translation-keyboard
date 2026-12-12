@@ -22,7 +22,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.EditText
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -112,9 +111,10 @@ class KoOverlayService : AccessibilityService() {
 
     private lateinit var barKorean: TextView
     private lateinit var barReading: TextView
-    private lateinit var btnSave: ImageButton
-    private lateinit var btnTone: ImageButton
-    private lateinit var btnExplain: ImageButton
+    private lateinit var btnInsert: TextView
+    private lateinit var btnSave: TextView
+    private lateinit var btnTone: TextView
+    private lateinit var btnExplain: TextView
     private lateinit var toneRow: HorizontalScrollView
     private lateinit var toneChips: LinearLayout
     private lateinit var panelScroll: ScrollView
@@ -426,6 +426,7 @@ class KoOverlayService : AccessibilityService() {
 
         barKorean = view.findViewById(R.id.barKorean)
         barReading = view.findViewById(R.id.barReading)
+        btnInsert = view.findViewById(R.id.btnInsert)
         btnSave = view.findViewById(R.id.btnSave)
         btnTone = view.findViewById(R.id.btnTone)
         btnExplain = view.findViewById(R.id.btnExplain)
@@ -446,6 +447,7 @@ class KoOverlayService : AccessibilityService() {
         redColor = ContextCompat.getColor(this, R.color.warn)
 
         view.findViewById<View>(R.id.barTextBox).setOnClickListener { insertResult() }
+        btnInsert.setOnClickListener { insertResult() }
         view.findViewById<View>(R.id.panelResultBox).setOnClickListener { insertResult() }
         view.findViewById<View>(R.id.btnSpeak).setOnClickListener {
             val ko = resultKorean()
@@ -504,7 +506,10 @@ class KoOverlayService : AccessibilityService() {
     private fun hideOverlay() {
         root?.visibility = View.GONE
         if (expanded) setExpanded(false)
-        if (root != null) toneRow.visibility = View.GONE
+        if (root != null) {
+            toneRow.visibility = View.GONE
+            paintChip(btnTone, false, R.drawable.ic_tone_s, R.drawable.ic_tone_s)
+        }
         mlKorean = null
         aiKorean = null
         aiError = null
@@ -602,8 +607,10 @@ class KoOverlayService : AccessibilityService() {
             toast("言い方は日本語から訳すときに使えます")
             return
         }
-        toneRow.visibility = if (toneRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        if (toneRow.visibility == View.VISIBLE) buildToneChips()
+        val open = toneRow.visibility != View.VISIBLE
+        toneRow.visibility = if (open) View.VISIBLE else View.GONE
+        paintChip(btnTone, open, R.drawable.ic_tone_s, R.drawable.ic_tone_s)
+        if (open) buildToneChips()
     }
 
     private fun retranslate() {
@@ -650,7 +657,7 @@ class KoOverlayService : AccessibilityService() {
     private fun setExpanded(open: Boolean) {
         if (root == null) return
         expanded = open
-        btnExplain.setImageResource(if (open) R.drawable.ic_explain_on else R.drawable.ic_explain)
+        paintChip(btnExplain, open, R.drawable.ic_explain_on_s, R.drawable.ic_explain_s)
         panelScroll.visibility = if (open) View.VISIBLE else View.GONE
         if (open) {
             panelScroll.layoutParams = panelScroll.layoutParams.apply {
@@ -695,8 +702,15 @@ class KoOverlayService : AccessibilityService() {
         if (root == null) return
         if (mode == Mode.TRANSLATE) renderTranslate() else renderCheck()
         val ko = resultKorean()
-        btnSave.setImageResource(if (ko != null && Sentences.isSaved(this, ko)) R.drawable.ic_bookmark_on else R.drawable.ic_bookmark)
-        btnTone.alpha = if (mode == Mode.TRANSLATE) 1f else 0.35f
+        val saved = ko != null && Sentences.isSaved(this, ko)
+        btnSave.text = if (saved) "保存済み" else "保存"
+        btnSave.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (saved) R.drawable.ic_bookmark_on_s else R.drawable.ic_bookmark_s, 0, 0, 0,
+        )
+        // 置き換えは、結果ができるまで薄く
+        btnInsert.text = if (mode == Mode.CHECK) "直した文にする" else "置き換え"
+        btnInsert.alpha = if (ko != null) 1f else 0.4f
+        btnTone.visibility = if (mode == Mode.TRANSLATE) View.VISIBLE else View.GONE
     }
 
     private fun renderTranslate() {
@@ -859,6 +873,13 @@ class KoOverlayService : AccessibilityService() {
         } else {
             toast("この入力欄には入れられませんでした。長押しで選んで「韓国語に訳す」を使ってね")
         }
+    }
+
+    /** 文字つきボタンの「押されている」見た目 */
+    private fun paintChip(chip: TextView, on: Boolean, iconOn: Int, iconOff: Int) {
+        chip.background = ContextCompat.getDrawable(this, if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
+        chip.setTextColor(ContextCompat.getColor(this, if (on) R.color.brand_dark else R.color.ink))
+        chip.setCompoundDrawablesRelativeWithIntrinsicBounds(if (on) iconOn else iconOff, 0, 0, 0)
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()

@@ -11,7 +11,9 @@
         <item name="android:colorBackground">@color/canvas</item>
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:textColorPrimary">@color/ink</item>
-        <item name="android:statusBarColor">@color/brand</item>
+        <item name="android:statusBarColor">@color/card</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/canvas</item>
     </style>
 
     <!-- 選択メニューから開く画面は、元のアプリの上に重なるダイアログにする -->
