@@ -17,6 +17,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var vBar: TextView
     private lateinit var vUsage: TextView
+    private lateinit var vStudy: TextView
     private lateinit var vFav: TextView
     private lateinit var vConn: TextView
     private lateinit var vOffline: TextView
@@ -31,6 +32,7 @@ class MainActivity : AppCompatActivity() {
             vUsage = Ui.link(g, "今日のAI翻訳") { open(PageActivity.USAGE) }
         }
         Ui.group(content).also { g ->
+            vStudy = Ui.link(g, "学習") { open(PageActivity.STUDY) }
             vFav = Ui.link(g, "保存した単語") { startActivity(Intent(this, FavoritesActivity::class.java)) }
             Ui.link(g, "最近訳した文") { open(PageActivity.HISTORY) }
             Ui.link(g, "ためしに訳す") { open(PageActivity.TRY) }
@@ -49,6 +51,7 @@ class MainActivity : AppCompatActivity() {
             Prefs.overlayEnabled(this) -> "オン"
             else -> "表示しない"
         }
+        vStudy.text = "今週${StudyDays.thisWeek(this).count { it }}日・${Sentences.list(this).size}文"
         vFav.text = "${Favorites.count(this)}語"
         vConn.text = if (Prefs.workerUrl(this).isNotBlank() && Prefs.token(this).isNotBlank()) "設定済み" else "未設定"
 

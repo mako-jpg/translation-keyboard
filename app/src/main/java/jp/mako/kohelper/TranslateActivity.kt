@@ -95,6 +95,16 @@ class TranslateActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnClose).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnCopy).setOnClickListener { copyKorean() }
+        // 韓国語をタップで読み上げ、長押しで文を保存
+        koreanText.setTextIsSelectable(false)
+        koreanText.setOnClickListener { currentKorean?.let { Speaker.speak(this, it) } }
+        koreanText.setOnLongClickListener {
+            currentKorean?.let {
+                val saved = Sentences.toggle(this, source, it)
+                Toast.makeText(this, if (saved) "文を保存しました" else "保存を解除しました", Toast.LENGTH_SHORT).show()
+            }
+            true
+        }
         btnReplace.setOnClickListener { replaceWithKorean() }
 
         setupPoliteness()
@@ -105,7 +115,7 @@ class TranslateActivity : AppCompatActivity() {
     private fun setupPoliteness() {
         val group = findViewById<MaterialButtonToggleGroup>(R.id.politenessGroup)
         politeness = Prefs.politeness(this)
-        group.check(buttonIdFor(politeness))
+        buttonIdFor(politeness).takeIf { it != View.NO_ID }?.let { group.check(it) }
         group.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val selected = when (checkedId) {
@@ -121,10 +131,12 @@ class TranslateActivity : AppCompatActivity() {
         }
     }
 
+    // ここのボタンは3つの文体だけ。ビジネス・かわいく・自分の言い方のときはどれも押されていない状態
     private fun buttonIdFor(p: Politeness) = when (p) {
         Politeness.HAEYO -> R.id.btnHaeyo
         Politeness.HAMNIDA -> R.id.btnHamnida
         Politeness.BANMAL -> R.id.btnBanmal
+        else -> View.NO_ID
     }
 
     /** ML Kit でまず翻訳（オフライン・無料） */
@@ -153,7 +165,7 @@ class TranslateActivity : AppCompatActivity() {
         aiKorean = null
         clearExplanation()
         render()
-        setStatus("${politeness.label}でAI翻訳中…", busy = true)
+        setStatus("${Prefs.toneLabel(this)}でAI翻訳中…", busy = true)
 
         aiJob = lifecycleScope.launch {
             // ① 訳文だけ先に（速い）
@@ -184,13 +196,14 @@ class TranslateActivity : AppCompatActivity() {
     private fun render() {
         val ko = currentKorean
         koreanLabel.text = when {
-            aiKorean != null -> "韓国語（AI・${politeness.label}）"
+            aiKorean != null -> "韓国語（AI・${Prefs.toneLabel(this)}）　🔊タップ・🔖長押し"
             mlkitKorean != null -> "韓国語（ML Kit）"
             else -> "韓国語"
         }
         koreanText.text = ko ?: "…"
-        if (ko != null && HangulKana.hasHangul(ko)) {
-            readingText.text = "読み：${HangulKana.toKatakana(ko)}"
+        val reading = ko?.let { Reading.of(this, it) }
+        if (reading != null) {
+            readingText.text = "読み：$reading"
             readingText.visibility = View.VISIBLE
         } else {
             readingText.visibility = View.GONE

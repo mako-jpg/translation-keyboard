@@ -2,12 +2,15 @@
  * 韓国語ヘルパー 単語解説API（Cloudflare Workers AI 無料枠で動作）
  *
  * POST /translate  … 訳文だけを速く返す
- *   Body:   { "text": "日本語の文", "politeness": "haeyo" | "hamnida" | "banmal" }
+ *   Body:   { "text": "日本語の文", "politeness": "haeyo" | "hamnida" | "banmal" | "business" | "cute" | "custom", "toneText": "（custom のとき）自分の言い方" }
  *   200:    { korean }
  * POST /explain    … 単語解説
  *   Body:   { "text": "日本語の文", "politeness": ..., "korean": "（任意）この訳を解説する" }
  *   200:    { korean, grammar, words: [{ ko, reading, meaning, pos, base, note }] }
- *   どちらも Header: Authorization: Bearer <APP_TOKEN>
+ * POST /check      … 自分で書いた韓国語の添削
+ *   Body:   { "text": "韓国語の文" }
+ *   200:    { corrected, japanese, notes: [{ wrong, right, reason }] }
+ *   どれも Header: Authorization: Bearer <APP_TOKEN>
  *   429:    { error: "quota" }  … 1日の無料枠（10,000 Neurons）を使い切った
  *
  * GET /usage       … 今日のAI使用量 { used, limit, freeLimit, resetAt }（ニューロン）
@@ -89,7 +92,7 @@ function estimateNeurons(model: string, out: unknown, messages: ChatMessage[], r
   return (inTok * ri + outTok * ro) / 1_000_000;
 }
 
-type Politeness = "haeyo" | "hamnida" | "banmal";
+type Politeness = "haeyo" | "hamnida" | "banmal" | "business" | "cute";
 
 // 上から順に試す（Gemma 4 → Llama 3.3 70B → Qwen3）
 const DEFAULT_MODELS =
@@ -101,7 +104,19 @@ const POLITENESS_RULE: Record<Politeness, string> = {
   haeyo: "해요체（〜요で終わる、やわらかい丁寧語）",
   hamnida: "합니다체（〜ㅂ니다/습니다で終わる、かしこまった丁寧語）",
   banmal: "반말（友達同士のタメ口）",
+  business: "上司や取引先に送るビジネス向けの丁寧な言い方（합니다체中心、ていねいで簡潔）",
+  cute: "かわいく親しみのある言い方（해요체ベースで、やわらかい語尾や애교のある表現）",
 };
+
+/** 言い方の指示を作る。custom のときは利用者が書いた言い方（短く切る）を使う */
+function toneRule(politeness: unknown, toneText: unknown): string {
+  if (politeness === "custom") {
+    const t = String(toneText ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (t) return `利用者が指定した次の言い方：「${t}」`;
+  }
+  const key = (["haeyo", "hamnida", "banmal", "business", "cute"] as const).find((k) => k === politeness) ?? "haeyo";
+  return POLITENESS_RULE[key];
+}
 
 interface Word {
   ko: string;
@@ -127,7 +142,8 @@ export default {
     }
 
     const isApp = request.method === "GET" && (url.pathname === "/app/latest" || url.pathname === "/app/apk");
-    const isAi = request.method === "POST" && (url.pathname === "/explain" || url.pathname === "/translate");
+    const isAi = request.method === "POST" &&
+      (url.pathname === "/explain" || url.pathname === "/translate" || url.pathname === "/check");
     const isUsage = request.method === "GET" && url.pathname === "/usage";
     if (!isApp && !isAi && !isUsage) {
       return json({ error: "not_found" }, 404);
@@ -150,7 +166,7 @@ export default {
     if (url.pathname === "/app/latest") return appLatest(env);
     if (url.pathname === "/app/apk") return appApk(env);
 
-    let body: { text?: unknown; politeness?: unknown; korean?: unknown };
+    let body: { text?: unknown; politeness?: unknown; toneText?: unknown; korean?: unknown };
     try {
       body = await request.json();
     } catch {
@@ -160,11 +176,28 @@ export default {
     const text = String(body.text ?? "").trim().slice(0, MAX_INPUT_CHARS);
     if (!text) return json({ error: "empty" }, 400);
 
-    const politeness: Politeness =
-      body.politeness === "hamnida" || body.politeness === "banmal" ? body.politeness : "haeyo";
+    const rule = toneRule(body.politeness, body.toneText);
+
+    if (url.pathname === "/check") {
+      return runModels(env, checkMessages(text), 1600, (raw) => {
+        const parsed = extractJson(raw) as Record<string, unknown> | null;
+        if (!parsed) return null;
+        const corrected = str(parsed.corrected);
+        if (!/[\uAC00-\uD7A3]/.test(corrected)) return null;
+        const notes = Array.isArray(parsed.notes) ? parsed.notes : [];
+        return {
+          corrected,
+          japanese: str(parsed.japanese),
+          notes: notes.slice(0, 12).map((n) => {
+            const x = (n ?? {}) as Record<string, unknown>;
+            return { wrong: str(x.wrong), right: str(x.right), reason: str(x.reason) };
+          }).filter((n) => n.right || n.reason),
+        };
+      });
+    }
 
     if (url.pathname === "/translate") {
-      return runModels(env, translateMessages(text, politeness), 1024, (raw) => {
+      return runModels(env, translateMessages(text, rule), 1024, (raw) => {
         const korean = cleanTranslation(raw);
         return korean ? { korean } : null;
       });
@@ -180,7 +213,7 @@ export default {
         return r.words.length ? r : null;
       });
     }
-    return runModels(env, buildMessages(text, politeness), 2800, (raw) => {
+    return runModels(env, buildMessages(text, rule), 2800, (raw) => {
       const parsed = extractJson(raw);
       if (!parsed) return null;
       const r = normalize(parsed);
@@ -256,10 +289,10 @@ async function runModels(
 }
 
 /** 訳文だけを作る（短い出力なので速い） */
-function translateMessages(text: string, politeness: Politeness): ChatMessage[] {
+function translateMessages(text: string, rule: string): ChatMessage[] {
   const system = [
     "あなたはプロの日韓翻訳者です。",
-    `ユーザーの日本語を、韓国人が実際に使う自然な韓国語に翻訳してください。文体は必ず ${POLITENESS_RULE[politeness]} にします。`,
+    `ユーザーの日本語を、韓国人が実際に使う自然な韓国語に翻訳してください。言い方は必ず ${rule} にします。`,
     "関西弁や話し言葉も、意味とニュアンスを汲んで自然に訳してください。",
     "出力は翻訳した韓国語の文だけ。説明・引用符・ローマ字・日本語は付けないでください。",
   ].join("\n");
@@ -279,6 +312,22 @@ function cleanTranslation(raw: string): string {
   return /[\uAC00-\uD7A3]/.test(t) ? t : "";
 }
 
+/** 韓国語を勉強中の日本人が書いた韓国語を添削する */
+function checkMessages(text: string): ChatMessage[] {
+  const system = [
+    "あなたは日本人に韓国語を教える先生です。",
+    "ユーザーが自分で書いた韓国語を、意味を変えずに正しい綴り・分かち書き（띄어쓰기）・文法に直してください。",
+    "不自然な言い回しも、自然な形に直してかまいません。間違いがなければそのまま返します。",
+    "出力は次の形のJSONだけ。説明文やコードブロックは付けないでください。",
+    '{"corrected": "直した韓国語", "japanese": "直した文の日本語の意味", "notes": [{"wrong": "まちがっていた部分", "right": "直した形", "reason": "なぜ直したか（日本語で短く）"}]}',
+    "間違いがないときは notes を空の配列にします。",
+  ].join("\n");
+  return [
+    { role: "system", content: system },
+    { role: "user", content: text },
+  ];
+}
+
 /** 渡された韓国語訳を単語に分けて解説する（訳を作り直さないぶん速い） */
 function breakdownMessages(text: string, korean: string): ChatMessage[] {
   const system = [
@@ -294,10 +343,10 @@ function breakdownMessages(text: string, korean: string): ChatMessage[] {
   ];
 }
 
-function buildMessages(text: string, politeness: Politeness): ChatMessage[] {
+function buildMessages(text: string, rule: string): ChatMessage[] {
   const system = [
     "あなたは日本人に韓国語を教える先生です。",
-    `ユーザーの日本語を自然な韓国語に翻訳してください。文体は必ず ${POLITENESS_RULE[politeness]} にします。`,
+    `ユーザーの日本語を自然な韓国語に翻訳してください。言い方は必ず ${rule} にします。`,
     "そのうえで、翻訳した韓国語を単語（助詞・語尾も意味のある単位で）に分けて、日本語で解説します。",
     "出力は次の形のJSONだけにしてください。説明文やコードブロックは付けないでください。",
     "{",

@@ -28,6 +28,14 @@ sealed class ExplainResult {
     data class Error(val message: String) : ExplainResult()
 }
 
+/** 添削で直したところ */
+data class Correction(val wrong: String, val right: String, val reason: String)
+
+sealed class SpellResult {
+    data class Ok(val corrected: String, val japanese: String, val notes: List<Correction>) : SpellResult()
+    data class Error(val message: String) : SpellResult()
+}
+
 sealed class TranslateResult {
     data class Ok(val korean: String) : TranslateResult()
     data class Error(val message: String) : TranslateResult()
@@ -38,7 +46,7 @@ object ExplainClient {
 
     /** 訳文だけを速く取る */
     suspend fun translate(ctx: Context, text: String, politeness: Politeness): TranslateResult {
-        val body = JSONObject().put("text", text).put("politeness", politeness.key)
+        val body = toneBody(ctx, text, politeness)
         return when (val r = post(ctx, "/translate", body, readTimeoutMs = 20_000)) {
             is Raw.Ok -> {
                 val ko = runCatching { JSONObject(r.body).optString("korean") }.getOrDefault("")
@@ -53,12 +61,41 @@ object ExplainClient {
      * 単語解説を取る。korean を渡すと、その訳を分解するだけなので速い。
      */
     suspend fun explain(ctx: Context, text: String, politeness: Politeness, korean: String? = null): ExplainResult {
-        val body = JSONObject().put("text", text).put("politeness", politeness.key)
+        val body = toneBody(ctx, text, politeness)
         if (!korean.isNullOrBlank()) body.put("korean", korean)
         return when (val r = post(ctx, "/explain", body, readTimeoutMs = 45_000)) {
             is Raw.Ok -> parse(r.body)
             is Raw.Error -> ExplainResult.Error(r.message)
         }
+    }
+
+    /** 自分で書いた韓国語を添削する */
+    suspend fun check(ctx: Context, text: String): SpellResult {
+        val body = JSONObject().put("text", text)
+        return when (val r = post(ctx, "/check", body, readTimeoutMs = 30_000)) {
+            is Raw.Ok -> try {
+                val o = JSONObject(r.body)
+                val arr = o.optJSONArray("notes")
+                val notes = buildList {
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val n = arr.optJSONObject(i) ?: continue
+                        add(Correction(n.optString("wrong"), n.optString("right"), n.optString("reason")))
+                    }
+                }
+                val corrected = o.optString("corrected")
+                if (corrected.isBlank()) SpellResult.Error("AIの返事がうまく読めませんでした。")
+                else SpellResult.Ok(corrected, o.optString("japanese"), notes)
+            } catch (e: Exception) {
+                SpellResult.Error("AIの返事がうまく読めませんでした。")
+            }
+            is Raw.Error -> SpellResult.Error(r.message)
+        }
+    }
+
+    private fun toneBody(ctx: Context, text: String, politeness: Politeness): JSONObject {
+        val body = JSONObject().put("text", text).put("politeness", politeness.key)
+        if (politeness == Politeness.CUSTOM) body.put("toneText", Prefs.customTone(ctx))
+        return body
     }
 
     private sealed class Raw {
