@@ -27,20 +27,20 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ko-helper-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       # スマホからすぐダウンロードできるように、「latest」リリースに最新APKを置く
       - name: Publish to latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ko-helper.apk
+          cp app/build/outputs/apk/release/app-release.apk ko-helper.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest ko-helper.apk \
             --target "${{ github.sha }}" \

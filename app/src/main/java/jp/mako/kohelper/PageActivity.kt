@@ -82,10 +82,7 @@ class PageActivity : AppCompatActivity() {
         Ui.group(content).also { g ->
             Ui.switch(g, "表示する", enabled && Prefs.overlayEnabled(this)) { on ->
                 Prefs.setOverlayEnabled(this, on)
-                if (on && !KoOverlayService.isEnabled(this)) {
-                    Toast.makeText(this, "「韓国語ヘルパー（キーボードの上に翻訳）」をオンにしてね", Toast.LENGTH_LONG).show()
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
+                if (on && !KoOverlayService.isEnabled(this)) showDisclosure()
             }
             Ui.segmented(g, "位置", listOf("入力欄の上", "画面の上"), if (Prefs.overlayAtTop(this)) 1 else 0) {
                 Prefs.setOverlayAtTop(this, it == 1)
@@ -96,8 +93,26 @@ class PageActivity : AppCompatActivity() {
             }
         }
         Ui.group(content).also { g ->
+            val excluded = Prefs.excludedApps(this)
+            Ui.link(g, "出さないアプリ", "${excluded.size}個") {
+                if (excluded.isEmpty()) {
+                    Toast.makeText(this, "翻訳バーの✕を長押しすると、そのアプリでは出さないようにできるよ", Toast.LENGTH_LONG).show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("出さないアプリ")
+                        .setItems(excluded.map { appName(it) }.toTypedArray(), null)
+                        .setPositiveButton("すべて戻す") { _, _ ->
+                            Prefs.clearExcludedApps(this)
+                            onResume()
+                        }
+                        .setNegativeButton("閉じる", null)
+                        .show()
+                }
+            }
+        }
+        Ui.group(content).also { g ->
             Ui.link(g, "ユーザー補助", if (enabled) "オン" else "オフ") {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                if (enabled) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) else showDisclosure()
             }
             if (!enabled) {
                 Ui.link(g, "制限付き設定を許可") {
@@ -105,6 +120,27 @@ class PageActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** オンにする前に、何を読んでどこに送るかを見せる */
+    private fun showDisclosure() {
+        AlertDialog.Builder(this)
+            .setTitle("翻訳バーについて")
+            .setMessage(R.string.overlay_disclosure)
+            .setPositiveButton("設定を開く") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton("やめる") { _, _ ->
+                Prefs.setOverlayEnabled(this, false)
+                onResume()
+            }
+            .show()
+    }
+
+    private fun appName(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        pkg
     }
 
     /** 言い方を選ぶ（自分の言い方は文字で書く） */
@@ -463,23 +499,23 @@ class PageActivity : AppCompatActivity() {
                 check()
                 return@setOnClickListener
             }
-            if (!Updater.canInstall(this)) {
-                Toast.makeText(this, "「このアプリからのインストールを許可」をオンにして戻ってきてね", Toast.LENGTH_LONG).show()
-                Updater.openInstallPermissionSettings(this)
-                return@setOnClickListener
-            }
             busy = true
             barRow.visibility = View.VISIBLE
             bar.progress = 0
             btn.text = "ダウンロード中…"
             lifecycleScope.launch {
                 try {
-                    val apk = Updater.download(this@PageActivity, info.size) { pct ->
+                    val name = Updater.download(this@PageActivity, info) { pct ->
                         bar.progress = pct * 10
                         btn.text = "ダウンロード中… $pct%"
                     }
-                    btn.text = "インストール画面で「更新」を押してね"
-                    Updater.install(this@PageActivity, apk)
+                    btn.text = "「$name」を押してインストールしてね"
+                    AlertDialog.Builder(this@PageActivity)
+                        .setTitle("ダウンロードしました")
+                        .setMessage("「ダウンロード」の中の\n$name\nを押して、インストールしてね。")
+                        .setPositiveButton("ダウンロードを開く") { _, _ -> Updater.openDownloads(this@PageActivity) }
+                        .setNegativeButton("あとで", null)
+                        .show()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

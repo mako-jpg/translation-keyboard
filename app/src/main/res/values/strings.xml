@@ -3,5 +3,6 @@
     <string name="app_name">韓国語ヘルパー</string>
     <string name="process_text_label">韓国語に訳す</string>
     <string name="overlay_service_label">韓国語ヘルパー（キーボードの上に翻訳）</string>
-    <string name="overlay_service_description">入力欄に日本語を打つと、キーボードのすぐ上に韓国語訳を表示します。翻訳のために、いま入力している欄の文字だけを読み取ります。パスワード欄は読み取りません。訳はスマホの中で作り、「解説」を押したときだけ文があなたのCloudflare Workerに送られます。</string>
+    <string name="overlay_service_description">入力欄に日本語を打つと、キーボードのすぐ上に韓国語訳を出します（韓国語を打つと添削します）。そのために、いま入力している欄の文字を読み取り、その文をあなた専用のCloudflare Worker（AI）に送って訳します。パスワード・数字・メールアドレスの欄と、銀行・決済・パスワード管理などのアプリでは読み取りません。文はAIで訳すためだけに使い、アプリの外には保存しません。</string>
+    <string name="overlay_disclosure">翻訳バーを使うと、次のようになります。\n\n・入力欄に打った日本語（または韓国語）を読み取ります\n・その文を、あなた専用のCloudflare Worker（AI）に送って訳します\n・パスワード・数字・メールアドレスの欄と、銀行・決済・パスワード管理などのアプリでは読み取りません\n・✕を長押しすると、そのアプリでは出さないようにできます\n\nこのあと開く設定で「韓国語ヘルパー（キーボードの上に翻訳）」をオンにしてね。</string>
 </resources>

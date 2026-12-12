@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -64,6 +65,40 @@ class KoOverlayService : AccessibilityService() {
 
         /** これより長い文では、オフライン訳を仮表示しない（長いと崩れやすい） */
         private const val SHORT_TEXT = 20
+
+        /**
+         * 読み取らないアプリ（お金・銀行・パスワード・認証まわり）。
+         * 名前の一部が入っていれば対象（例：「bank」「pay」）。
+         */
+        private val SENSITIVE_PACKAGES = listOf(
+            "bank", "pay", "wallet", "card", "securities", "shoken", "credit", "finance", "money", "felica",
+            "password", "passwd", "bitwarden", "1password", "onepassword", "lastpass", "keepass", "dashlane",
+            "authenticator", "authy", "otp",
+            "com.android.settings", "com.samsung.android.samsungpass", "com.google.android.gms",
+        )
+
+        fun isSensitiveApp(pkg: String): Boolean {
+            val p = pkg.lowercase()
+            return SENSITIVE_PACKAGES.any { p.contains(it) }
+        }
+
+        /** 数字・電話・メール・パスワード系の入力欄（カード番号や暗証番号など）は読まない */
+        fun isSensitiveField(node: AccessibilityNodeInfo): Boolean {
+            if (node.isPassword) return true
+            val t = node.inputType
+            val cls = t and InputType.TYPE_MASK_CLASS
+            val variation = t and InputType.TYPE_MASK_VARIATION
+            if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) return true
+            if (cls == InputType.TYPE_CLASS_TEXT) {
+                return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+                    variation == InputType.TYPE_TEXT_VARIATION_URI
+            }
+            return false
+        }
     }
 
     private enum class Mode { TRANSLATE, CHECK }
@@ -98,6 +133,7 @@ class KoOverlayService : AccessibilityService() {
     private var redColor = 0
 
     private var targetNode: AccessibilityNodeInfo? = null
+    private var currentPackage = ""
     private var currentText = ""
     private var mode = Mode.TRANSLATE
     private var dismissedText: String? = null
@@ -158,12 +194,19 @@ class KoOverlayService : AccessibilityService() {
     // ───────────── 入力の読み取り ─────────────
 
     private fun handleInput(event: AccessibilityEvent) {
-        if (event.packageName?.toString() == packageName) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == packageName) return
+        // お金・パスワードまわりのアプリと、自分で外したアプリでは何も読まない
+        if (isSensitiveApp(pkg) || pkg in Prefs.excludedApps(this)) {
+            hideOverlay()
+            return
+        }
         val node = event.source ?: return
-        if (!node.isEditable || node.isPassword) {
+        if (!node.isEditable || isSensitiveField(node)) {
             if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) hideOverlay()
             return
         }
+        currentPackage = pkg
         val text = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         targetNode = node
         updateFieldRect(node)
@@ -411,9 +454,20 @@ class KoOverlayService : AccessibilityService() {
         btnSave.setOnClickListener { toggleSave() }
         btnTone.setOnClickListener { toggleToneRow() }
         btnExplain.setOnClickListener { toggleExpanded() }
-        view.findViewById<View>(R.id.btnClose).setOnClickListener {
-            dismissedText = currentText
-            hideOverlay()
+        view.findViewById<View>(R.id.btnClose).apply {
+            setOnClickListener {
+                dismissedText = currentText
+                hideOverlay()
+            }
+            // 長押し：このアプリでは翻訳バーを出さない
+            setOnLongClickListener {
+                if (currentPackage.isNotEmpty()) {
+                    Prefs.excludeApp(this@KoOverlayService, currentPackage)
+                    toast("このアプリでは翻訳バーを出しません（アプリの「翻訳バー」で戻せます）")
+                    hideOverlay()
+                }
+                true
+            }
         }
         buildToneChips()
 

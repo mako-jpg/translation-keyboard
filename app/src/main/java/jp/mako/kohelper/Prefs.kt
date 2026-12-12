@@ -12,6 +12,7 @@ object Prefs {
     private const val KEY_READING = "reading_style"
     private const val KEY_OVERLAY = "overlay_enabled"
     private const val KEY_OVERLAY_TOP = "overlay_at_top_v2"
+    private const val KEY_EXCLUDED = "excluded_apps"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -50,6 +51,15 @@ object Prefs {
     fun overlayEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(KEY_OVERLAY, true)
     fun setOverlayEnabled(ctx: Context, on: Boolean) {
         sp(ctx).edit().putBoolean(KEY_OVERLAY, on).apply()
+    }
+
+    /** 翻訳バーを出さないアプリ（✕を長押しで追加） */
+    fun excludedApps(ctx: Context): Set<String> = sp(ctx).getStringSet(KEY_EXCLUDED, emptySet())?.toSet() ?: emptySet()
+    fun excludeApp(ctx: Context, pkg: String) {
+        sp(ctx).edit().putStringSet(KEY_EXCLUDED, excludedApps(ctx) + pkg).apply()
+    }
+    fun clearExcludedApps(ctx: Context) {
+        sp(ctx).edit().remove(KEY_EXCLUDED).apply()
     }
 
     /** 翻訳バーを画面の上に出すか（false ならキーボードのすぐ上） */

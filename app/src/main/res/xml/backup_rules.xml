@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- スマホのバックアップに合言葉（設定）を入れない。単語帳・保存した文・履歴はバックアップする -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="settings.xml" />
+</full-backup-content>

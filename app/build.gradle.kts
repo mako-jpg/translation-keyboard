@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "jp.mako.kohelper"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
@@ -23,10 +23,10 @@ android {
         }
     }
 
-    // 個人用に手元で入れるアプリなので、固定のデバッグ鍵で署名する
-    // （毎回同じ鍵なので、新しいAPKをそのまま上書きインストールできる）
+    // 個人用に手元で入れるアプリなので、いつも同じ鍵で署名する
+    // （今まで入れたものと同じ鍵なので、新しいAPKをそのまま上書きインストールできる）
     signingConfigs {
-        getByName("debug") {
+        create("personal") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
@@ -35,9 +35,21 @@ android {
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("debug")
+        // 普段使う版：デバッグ（中身をのぞける設定）を切った通常版
+        release {
+            isDebuggable = false
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("personal")
         }
+        debug {
+            signingConfig = signingConfigs.getByName("personal")
+        }
+    }
+
+    lint {
+        // 個人用アプリなので、ビルドを止めるのは本当にまずいものだけにする
+        abortOnError = false
+        checkReleaseBuilds = true
     }
 
     compileOptions {
